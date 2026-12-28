@@ -23,8 +23,7 @@ BOTTLES = [
 ]
 
 
-@pytest.fixture
-async def entry(hass):
+async def open_bar(hass):
     entry = MockConfigEntry(domain=DOMAIN, title="BarMate", data={"name": "Testbaren"})
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -32,8 +31,7 @@ async def entry(hass):
     return entry
 
 
-@pytest.fixture
-async def ws(hass, entry, hass_ws_client):
+async def talk(hass, hass_ws_client):
     client = await hass_ws_client(hass)
     number = iter(range(1, 1000))
 
@@ -49,6 +47,16 @@ async def ws(hass, entry, hass_ws_client):
 
     ask.do, ask.client = do, client
     return ask
+
+
+@pytest.fixture
+async def entry(hass):
+    return await open_bar(hass)
+
+
+@pytest.fixture
+async def ws(hass, entry, hass_ws_client):
+    return await talk(hass, hass_ws_client)
 
 
 def pantry(hass, items):
@@ -206,6 +214,31 @@ async def test_nonsense_is_refused(hass, entry, ws, action, data, caplog):
     assert "Traceback" not in caplog.text
 
 
+async def test_backup_file_and_import(hass, entry, ws, hass_client, hass_client_no_auth):
+    photo = "data:image/jpeg;base64,/9j/4AAQ"
+    key = (await ws("photo", save=photo))["result"]["photo"]
+    await ws.do("items", items=[{**BOTTLES[0], "photo": key, "keep": True}])
+    assert (await (await hass_client_no_auth()).get("/api/barmate/backup")).status == 401
+    response = await (await hass_client()).get("/api/barmate/backup")
+    assert "attachment" in response.headers["Content-Disposition"]
+    saved = await response.json()
+    assert saved["photos"] == {key: photo}
+    # Tilføj: gin er her i forvejen, tonic mangler
+    more = {**saved["bar"], "items": [*saved["bar"]["items"], BOTTLES[1]]}
+    entry.runtime_data.bar.data["items"][0]["left"] = 12
+    assert (await ws.do("restore", bar=more, add=True))["result"] == {"added": 1}
+    items = entry.runtime_data.bar.data["items"]
+    assert [(i["name"], i["left"]) for i in items] == [("Gin", 12), ("Tonic", 100)]
+    # Erstat alt, efter at baren er tømt
+    await ws.do("clear")
+    entry.runtime_data.photos.clear()
+    assert (await ws.do("restore", bar=saved["bar"]))["success"]
+    assert (await ws("photo", save=photo, key=key))["result"]["photo"] == key
+    assert entry.runtime_data.backup()["bar"] == saved["bar"]
+    assert entry.runtime_data.backup()["photos"] == {key: photo}
+    assert not (await ws("photo", save=photo, key="../x"))["success"]
+
+
 async def test_photos(hass, entry, ws):
     photo = "data:image/jpeg;base64,/9j/4AAQ"
     key = (await ws("photo", save=photo))["result"]["photo"]
@@ -247,13 +280,16 @@ async def test_food_service(hass, entry, ws):
     assert await ask() == {"bottle": "Chianti", "drinks": []}
 
 
-async def test_scan(hass, entry, ws, tmp_path, monkeypatch):
+async def test_scan(hass, hass_ws_client, tmp_path, monkeypatch):
     """Billedet ligger kun i mediemappen, mens AI'en læser det."""
+    # Nyere Home Assistant kræver, at alt er sat op, før den første forbindelse åbnes
+    assert await async_setup_component(hass, "homeassistant", {})
+    assert await async_setup_component(hass, "ai_task", {})
+    entry = await open_bar(hass)
+    ws = await talk(hass, hass_ws_client)
     photo = "data:image/jpeg;base64,/9j/4AAQ"
     assert (await ws("scan", image=photo))["error"]["message"] == "no_ai"
     await ws.do("settings", settings={"ai": "ai_task.test"})
-    assert await async_setup_component(hass, "homeassistant", {})
-    assert await async_setup_component(hass, "ai_task", {})
     hass.config.media_dirs = {"local": str(tmp_path)}
     seen = []
 

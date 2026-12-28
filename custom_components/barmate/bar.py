@@ -300,6 +300,31 @@ class Bar:
             raise BarError("backup")
         self.data = self._clean(data)
 
+    def add_missing(self, data: dict[str, Any]) -> int:
+        """Tilføj de flasker og egne opskrifter fra en sikkerhedskopi, som ikke er her."""
+        if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+            raise BarError("backup")
+        new = Bar(self.catalog, data).data
+        added = 0
+        for what, limit in (("items", MAX_ITEMS), ("recipes", MAX_LIST)):
+            rows = self.data[what]
+            names = {(norm(r["name"]), r.get("kind"), r.get("size")) for r in rows}
+            ids = {r["id"] for r in rows}
+            wanted = [
+                r for r in new[what] if (norm(r["name"]), r.get("kind"), r.get("size")) not in names
+            ]
+            if len(rows) + len(wanted) > limit:
+                raise BarError("full")
+            for row in wanted:
+                old = row["id"]
+                if old in ids:
+                    row["id"] = new_id() if what == "items" else f"own-{new_id()}"
+                if what == "recipes" and old in new["ratings"]:
+                    self.data["ratings"].setdefault(row["id"], new["ratings"][old])
+            self.data[what] = [*rows, *wanted]
+            added += len(wanted)
+        return added
+
     def clear(self) -> None:
         self.data = self._clean({"settings": self.data["settings"]})
 

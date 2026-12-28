@@ -44,7 +44,7 @@ class Demo {
   send() { this.cb?.({ bar: copy(this.bar), kitchen: [], kitchen_all: [], open: this.open, links: { menumate: false, shopping: false, ai: [], todo: [], scene: [] } }); try { localStorage.setItem(KEY, JSON.stringify({ bar: this.bar, pics: this.pics })); } catch { /* fuldt eller lukket lager */ } }
   async subscribe(cb) { this.cb = cb; this.send(); return () => { this.cb = null; }; }
   async photos(keys) { return Object.fromEntries(keys.filter((k) => this.pics[k]).map((k) => [k, this.pics[k]])); }
-  async savePhoto(p) { const k = id(); this.pics[k] = p; return k; }
+  async savePhoto(p, key) { const k = key || id(); this.pics[k] = p; return k; }
   // I prøveudgaven læser Claude fotoet. I Home Assistant er det den AI, man selv har valgt.
   get ownAi() { return !!this.ai; }
   async ask(prompt, opts) { try { return await this.ai.json(prompt, opts); } catch { throw new Error("ai"); } }
@@ -72,7 +72,8 @@ class Demo {
     else if (a === "undo") { for (const u of b.log.pop()?.used || []) { const i = b.items.find((x) => x.id === u.id); if (i) i.left = L.round(i.left + u.amt); } }
     else if (a === "open") this.open = d.open;
     else if (a === "settings") Object.assign(b.settings, d.settings, { name: d.settings.name?.trim() || b.settings.name });
-    else if (a === "restore") { if (!Array.isArray(d.bar?.items) || d.bar.items.some((i) => !this.cat.kinds[i.kind])) throw new Error("backup"); this.bar = { recipes: [], ratings: {}, wishes: [], log: [], ...copy(d.bar), settings: { ...SETTINGS, ...d.bar.settings } }; }
+    else if (a === "restore" && d.add) { const known = (i) => b.items.some((x) => L.norm(x.name) === L.norm(i.name) && x.kind === i.kind && x.size === i.size), fresh = d.bar.items.filter((i) => this.cat.kinds[i.kind] && !known(i)); b.items.push(...fresh.map((i) => ({ ...i, id: b.items.some((x) => x.id === i.id) ? id() : i.id }))); out = { added: fresh.length }; }
+    else if (a === "restore") { if (!Array.isArray(d.bar?.items) || d.bar.items.some((i) => !this.cat.kinds[i.kind])) throw new Error("backup"); this.bar = { recipes: [], ratings: {}, wishes: [], log: [], ...copy(d.bar), settings: { ...SETTINGS, ...d.bar.settings } }; out = { added: this.bar.items.length }; }
     else if (a === "clear") this.bar = { settings: b.settings, items: [], recipes: [], ratings: {}, wishes: [], log: [] };
     else if (a === "shop") throw new Error("no_list");
     this.send(); return out;

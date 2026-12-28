@@ -8,8 +8,9 @@ from typing import Any
 
 import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
+from aiohttp import web
 from homeassistant.components import frontend, panel_custom, websocket_api
-from homeassistant.components.http import StaticPathConfig
+from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.core import (
     HomeAssistant,
     ServiceCall,
@@ -21,9 +22,10 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
+from homeassistant.util import dt as dt_util
 
 from . import scan
-from .bar import BarError, load_catalog, new_id
+from .bar import KEY, BarError, load_catalog, new_id
 from .const import DOMAIN, PANEL_URL, SIGNAL, STATIC_URL
 from .coordinator import BarMate, BarMateEntry
 
@@ -42,6 +44,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.data[DOMAIN] = {"url": f"{url}/barmate.js"}
     for command in (ws_subscribe, ws_do, ws_photo, ws_scan, ws_prices):
         websocket_api.async_register_command(hass, command)
+    hass.http.register_view(BackupView())
     _register_services(hass)
     return True
 
@@ -80,6 +83,21 @@ async def async_unload_entry(hass: HomeAssistant, entry: BarMateEntry) -> bool:
 
 def _mate(hass: HomeAssistant) -> BarMate | None:
     return hass.data.get(DOMAIN, {}).get("mate")
+
+
+class BackupView(HomeAssistantView):
+    """Sikkerhedskopien som en fil. Skærmen henter den med et underskrevet link."""
+
+    url = "/api/barmate/backup"
+    name = "api:barmate:backup"
+
+    async def get(self, request: web.Request) -> web.Response:
+        if (mate := _mate(request.app["hass"])) is None:
+            return self.json_message("BarMate is not set up", 404)
+        response = self.json(mate.backup())
+        name = f"barmate-{dt_util.now():%Y-%m-%d}.json"
+        response.headers["Content-Disposition"] = f'attachment; filename="{name}"'
+        return response
 
 
 # ---- skærmen ----
@@ -159,9 +177,15 @@ async def _settings(mate: BarMate, data: dict[str, Any]) -> None:
     await mate.changed()
 
 
-async def _restore(mate: BarMate, data: dict[str, Any]) -> None:
-    mate.bar.restore(data["bar"])
+async def _restore(mate: BarMate, data: dict[str, Any]) -> Any:
+    """Erstat alt, eller tilføj kun det, der mangler."""
+    if data.get("add"):
+        added = mate.bar.add_missing(data["bar"])
+    else:
+        mate.bar.restore(data["bar"])
+        added = len(mate.bar.data["items"])
     await mate.changed()
+    return {"added": added}
 
 
 async def _clear(mate: BarMate, data: dict[str, Any]) -> None:
@@ -220,6 +244,7 @@ async def ws_do(
         vol.Required("type"): "barmate/photo",
         vol.Optional("get"): vol.All([str], vol.Length(max=800)),
         vol.Optional("save"): str,
+        vol.Optional("key"): vol.Match(KEY),
     }
 )
 @websocket_api.async_response
@@ -231,7 +256,11 @@ async def ws_photo(
         connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "BarMate is not set up")
         return
     if "save" in msg:
-        key = new_id()
+        # Med key lægges et foto fra en sikkerhedskopi tilbage. Et foto, der er her, røres ikke.
+        key = msg.get("key") or new_id()
+        if key in mate.photos:
+            connection.send_result(msg["id"], {"photo": key})
+            return
         try:
             await mate.save_photo(key, msg["save"])
         except BarError as err:
