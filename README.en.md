@@ -86,6 +86,13 @@ BarMate works on its own. If you have the others, they find each other.
 
 - Give the switch *BarMate Bar* an area and place it in the 3D home. Turning it on opens the bar and starts the scene you have chosen.
 
+## Together with the other Mate apps
+
+- 📦 **[PostMate](https://github.com/Sipper2901/PostMate):** Was there a bottle in the parcel? BarMate opens with the name filled in. Guests' waiting orders are part of today's overview.
+- 🛒 **[MenuMate](https://github.com/Sipper2901/MenuMate):** Almost empty bottles can go on the shopping list by themselves. Turn it on in the settings.
+
+You don't need the other apps. If one isn't installed, anything that belongs to it isn't shown at all.
+
 ## Installation
 
 1. Open Marketplace (formerly HACS) in Home Assistant, tap the three dots and choose **Custom repositories**.

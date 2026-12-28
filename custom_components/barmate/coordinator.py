@@ -18,8 +18,10 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from . import mates
 from .bar import SIZE, Bar, BarError, from_menumate, match_offers, menumate_change, norm
 from .const import (
+    DOMAIN,
     EVENT_DRINK_MADE,
     EVENT_LOW,
     EVENT_WISH,
@@ -158,6 +160,26 @@ class BarMate:
     def tell(self) -> None:
         self._ready = None
         async_dispatcher_send(self.hass, SIGNAL)
+        mates.news(self.hass, DOMAIN)
+
+    @callback
+    def join(self) -> None:
+        """Sig til de andre Mate-apps, at baren er her."""
+        self.entry.async_on_unload(
+            mates.join(self.hass, DOMAIN, "BarMate", "/barmate", today=self.for_today)
+        )
+
+    def for_today(self) -> list[dict[str, Any]]:
+        """Bestillinger, der venter, mens baren er åben."""
+        orders = self.bar.orders() if self.open else []
+        if not orders:
+            return []
+        danish, n = self.language() == "da", len(orders)
+        one, many = ("drink venter", "drinks venter") if danish else ("drink", "drinks")
+        text = f"{n} {one if n == 1 else many}" + ("" if danish else " waiting")
+        names = list(dict.fromkeys(w["who"] for w in orders if w.get("who")))
+        row = {"id": "orders", "icon": "🍸", "text": text, "note": ", ".join(names[:4])}
+        return [{**row, "level": "now", "url": "/barmate#board"}]
 
     def ready(self) -> list[dict[str, Any]]:
         """Drinks, der kan laves nu. Regnes kun ud igen, når noget er ændret."""
@@ -294,6 +316,11 @@ class BarMate:
             text = item.strip()[:80]
             if not text:
                 raise BarError("name")
+            # Direkte til MenuMate er teksten altid én vare, også med et komma i navnet
+            if target[0] == MENUMATE and await mates.call(
+                self.hass, MENUMATE, "shop", "BarMate", text
+            ):
+                continue
             data: dict[str, Any] = {"item": text}
             if target[0] == "todo":
                 data["entity_id"] = self.settings["todo"]
