@@ -1,0 +1,102 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Open the bar",
+        "description": "What should the sign say? You can change it in the bar later.",
+        "data": {
+          "name": "Bar name"
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "BarMate is already set up."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "drinks": {
+        "name": "Drinks you can make now"
+      },
+      "bottles": {
+        "name": "Bottles"
+      },
+      "low": {
+        "name": "Running low"
+      },
+      "value": {
+        "name": "Bar value"
+      }
+    },
+    "switch": {
+      "open": {
+        "name": "Bar"
+      }
+    }
+  },
+  "services": {
+    "make_drink": {
+      "name": "Make a drink",
+      "description": "Takes the ingredients out of stock.",
+      "fields": {
+        "drink": {
+          "name": "Drink",
+          "description": "The name of the drink."
+        },
+        "servings": {
+          "name": "Servings",
+          "description": "How many to make."
+        }
+      }
+    },
+    "add_wish": {
+      "name": "Add a wish",
+      "description": "Leaves a wish at the bar.",
+      "fields": {
+        "wish": {
+          "name": "Wish",
+          "description": "What they feel like, in plain words."
+        },
+        "who": {
+          "name": "Who",
+          "description": "The name of the person wishing."
+        }
+      }
+    },
+    "spin_wheel": {
+      "name": "Spin the wheel",
+      "description": "Picks a random drink you can make now."
+    },
+    "get_drinks": {
+      "name": "Get drinks",
+      "description": "Returns the drinks you can make now."
+    },
+    "pair_food": {
+      "name": "What goes with dinner?",
+      "description": "Finds a bottle and drinks on your own shelf that suit a dish.",
+      "fields": {
+        "dish": {
+          "name": "Dish",
+          "description": "The name of the dish."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "BarMate is not set up."
+    },
+    "recipe": {
+      "message": "BarMate doesn't know that drink."
+    },
+    "missing": {
+      "message": "Something is missing from the shelves for that."
+    },
+    "no_list": {
+      "message": "No shopping list has been chosen."
+    },
+    "invalid": {
+      "message": "BarMate couldn't use that."
+    }
+  }
+}

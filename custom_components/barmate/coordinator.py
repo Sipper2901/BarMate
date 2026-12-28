@@ -1,0 +1,252 @@
+"""Baren i Home Assistant: gemmer, henter fra MenuMate og giver besked, når noget ændres."""
+
+from __future__ import annotations
+
+import random
+from collections.abc import Callable
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+
+from .bar import Bar, BarError, from_menumate, menumate_change, norm
+from .const import (
+    EVENT_DRINK_MADE,
+    EVENT_WISH,
+    PHOTO_KEY,
+    SIGNAL,
+    STORAGE_KEY,
+    STORAGE_VERSION,
+)
+
+MENUMATE = "menumate"
+MAX_PHOTO = 160_000
+MAX_PHOTOS = 700
+
+type BarMateEntry = ConfigEntry[BarMate]
+
+
+class BarMate:
+    """Én bar."""
+
+    def __init__(self, hass: HomeAssistant, entry: BarMateEntry, catalog: dict[str, Any]) -> None:
+        self.hass = hass
+        self.entry = entry
+        self.catalog = catalog
+        self.bar = Bar(catalog)
+        self.open = False
+        self.kitchen: list[dict[str, Any]] = []
+        self.photos: dict[str, str] = {}
+        self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+        self._photo_store: Store[dict[str, str]] = Store(hass, STORAGE_VERSION, PHOTO_KEY)
+        self._pantry: str | None = None
+        self._stop_pantry: Callable[[], None] | None = None
+
+    async def load(self) -> None:
+        stored = await self._store.async_load()
+        self.bar = Bar(self.catalog, stored)
+        if stored is None and (name := self.entry.data.get("name", "").strip()):
+            self.bar.settings({"name": name})
+        photos = await self._photo_store.async_load() or {}
+        used = self._used_photos()
+        self.photos = {key: photo for key, photo in photos.items() if key in used}
+        self.watch_menumate()
+        self.entry.async_on_unload(
+            self.hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, self._registry_changed)
+        )
+        self.entry.async_on_unload(self._forget_pantry)
+
+    def _used_photos(self) -> set[str]:
+        rows = [*self.bar.data["items"], *self.bar.data["ratings"].values()]
+        return {row["photo"] for row in rows if row.get("photo")}
+
+    async def changed(self) -> None:
+        await self._store.async_save(self.bar.data)
+        self.tell()
+
+    @callback
+    def tell(self) -> None:
+        async_dispatcher_send(self.hass, SIGNAL)
+
+    # ---- MenuMate ----
+
+    @property
+    def settings(self) -> dict[str, Any]:
+        return self.bar.data["settings"]
+
+    @property
+    def extra(self) -> list[dict[str, Any]]:
+        """Det, køkkenet kan bidrage med. Tomt, når forbindelsen er slået fra."""
+        if not self.settings["menumate"]:
+            return []
+        return [i for i in self.kitchen if i["id"] not in self.settings["exclude"]]
+
+    def _find_pantry(self) -> str | None:
+        for entity in er.async_get(self.hass).entities.values():
+            if (
+                entity.platform == MENUMATE
+                and entity.domain == "sensor"
+                and entity.unique_id.endswith("_pantry")
+            ):
+                return entity.entity_id
+        return None
+
+    @callback
+    def _registry_changed(self, event: Event[Any]) -> None:
+        if self._find_pantry() != self._pantry:
+            self.watch_menumate()
+            self.tell()
+
+    @callback
+    def _forget_pantry(self) -> None:
+        if self._stop_pantry:
+            self._stop_pantry()
+            self._stop_pantry = None
+
+    @callback
+    def watch_menumate(self) -> None:
+        """Følg MenuMates lager, hvis den er installeret."""
+        self._forget_pantry()
+        self._pantry = self._find_pantry()
+        self.kitchen = []
+        if self._pantry is None:
+            return
+        self._read_pantry(self.hass.states.get(self._pantry))
+        self._stop_pantry = async_track_state_change_event(
+            self.hass, self._pantry, self._pantry_changed
+        )
+
+    @callback
+    def _read_pantry(self, state: Any) -> None:
+        self.kitchen = from_menumate(self.catalog, state.attributes.get("items") if state else [])
+
+    @callback
+    def _pantry_changed(self, event: Event[EventStateChangedData]) -> None:
+        before = self.kitchen
+        self._read_pantry(event.data["new_state"])
+        if before != self.kitchen:
+            self.tell()
+
+    # ---- det, skærmen skal bruge ----
+
+    def _entities(self, domain: str) -> list[dict[str, str]]:
+        states = self.hass.states.async_all(domain)
+        return sorted(
+            ({"id": s.entity_id, "name": s.name} for s in states), key=lambda e: e["name"]
+        )
+
+    def _has_menumate(self) -> bool:
+        return self.hass.services.has_service(MENUMATE, "add_shopping_item")
+
+    def public(self) -> dict[str, Any]:
+        return {
+            "bar": self.bar.data,
+            "kitchen": self.extra,
+            "kitchen_all": [{"id": i["id"], "name": i["name"]} for i in self.kitchen],
+            "open": self.open,
+            "links": {
+                "menumate": self._has_menumate(),
+                "shopping": self._shopping_target() is not None,
+                "ai": self._entities("ai_task"),
+                "todo": self._entities("todo"),
+                "scene": [*self._entities("scene"), *self._entities("script")],
+            },
+        }
+
+    # ---- handlinger ----
+
+    def _shopping_target(self) -> tuple[str, str] | None:
+        if self.settings["menumate"] and self._has_menumate():
+            return (MENUMATE, "add_shopping_item")
+        if self.settings["todo"]:
+            return ("todo", "add_item")
+        return None
+
+    async def shop(self, items: list[str]) -> int:
+        """Skriv på MenuMates indkøbsliste eller den valgte liste."""
+        if (target := self._shopping_target()) is None:
+            raise BarError("no_list")
+        for item in items:
+            text = item.strip()[:80]
+            if not text:
+                raise BarError("name")
+            data: dict[str, Any] = {"item": text}
+            if target[0] == "todo":
+                data["entity_id"] = self.settings["todo"]
+            await self.hass.services.async_call(*target, data, blocking=True)
+        return len(items)
+
+    async def make(
+        self, recipe: str, servings: int, used: list[dict[str, Any]] | None = None
+    ) -> dict[str, Any]:
+        """Drinken er lavet: træk fra på hylden og i køkkenet."""
+        drink = self.bar.recipe(recipe)
+        if used is None:
+            plan = self.bar.plan(drink, servings, self.extra)
+            if not plan["ok"]:
+                raise BarError("missing")
+            used = plan["used"]
+        kitchen = {i["id"]: i for i in self.extra}
+        other = self.bar.made(recipe, servings, used, dt_util.now().isoformat(timespec="seconds"))
+        await self.changed()
+        failed = False
+        for use in other:
+            item = kitchen.get(use["id"])
+            change = menumate_change(item, use["amt"]) if item else None
+            if change is None or not self.hass.services.has_service(MENUMATE, "update_pantry_item"):
+                continue
+            try:
+                await self.hass.services.async_call(
+                    MENUMATE, "update_pantry_item", change, blocking=True
+                )
+            except HomeAssistantError:
+                failed = True  # drinken er lavet, selv om MenuMate ikke svarer
+        self.hass.bus.async_fire(
+            EVENT_DRINK_MADE, {"recipe": recipe, "name": drink["name"], "servings": servings}
+        )
+        return {"kitchen_failed": failed}
+
+    async def add_wish(self, row: dict[str, Any]) -> dict[str, Any]:
+        wish = self.bar.wish(row)
+        await self.changed()
+        self.hass.bus.async_fire(EVENT_WISH, {"who": wish["who"], "text": wish["text"]})
+        return wish
+
+    def spin(self) -> dict[str, Any]:
+        """En tilfældig drink, der kan laves nu. Ikke en af de tre seneste, hvis der er andre."""
+        ready = self.bar.can_make(self.extra)
+        if not ready:
+            raise BarError("missing")
+        recent = {row["recipe"] for row in self.bar.data["log"][-3:]}
+        return random.choice([r for r in ready if r["id"] not in recent] or ready)
+
+    async def set_open(self, value: bool) -> None:
+        """Åbn eller luk baren. Når den åbnes, startes den valgte scene."""
+        was, self.open = self.open, value
+        self.tell()
+        scene = self.settings["scene"]
+        if value and not was and scene and self.hass.states.get(scene):
+            await self.hass.services.async_call(
+                scene.split(".")[0], "turn_on", {"entity_id": scene}, blocking=False
+            )
+
+    async def save_photo(self, key: str, image: str) -> None:
+        if len(image) > MAX_PHOTO or not image.startswith("data:image/jpeg;base64,/9j/"):
+            raise BarError("photo")
+        if len(self.photos) >= MAX_PHOTOS:
+            raise BarError("full")
+        self.photos[key] = image
+        await self._photo_store.async_save(self.photos)
+
+    def language(self) -> str:
+        chosen = self.settings["language"]
+        return chosen if chosen != "auto" else norm(self.hass.config.language)[:2]
+
+    def title(self, recipe: dict[str, Any]) -> str:
+        return recipe["name"] if self.language() == "da" else recipe.get("en", recipe["name"])

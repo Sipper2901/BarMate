@@ -1,0 +1,94 @@
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/logo-wide-dark.png"><img src="docs/logo-wide.png" alt="BarMate" width="400"></picture></p>
+
+<p align="center"><b>Lav rigtige drinks af de flasker, du allerede har stående.</b><br>En hjemmebar i Home Assistant med en meget ærlig bartender.</p>
+
+<p align="center">
+<a href="https://github.com/Sipper2901/BarMate/releases/latest"><img alt="Version" src="https://img.shields.io/github/v/release/Sipper2901/BarMate?label=version&color=c23a86"></a>
+<a href="https://github.com/Sipper2901/BarMate/actions/workflows/tests.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/Sipper2901/BarMate/tests.yml?branch=main&label=tests"></a>
+<img alt="Home Assistant 2026.2+" src="https://img.shields.io/badge/Home%20Assistant-2026.2%2B-18bcf2">
+<a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/MIT-ff7a1a"></a>
+</p>
+
+*[English version](README.en.md)*
+
+<img src="docs/img/bar.webp" width="100%" alt="Baren med tre hylder og bartenderen">
+
+> **Status: første version.** Fejl og ønsker er velkomne under [Issues](https://github.com/Sipper2901/BarMate/issues).
+
+## Det kan den
+
+🍾 **Tre hylder.** Flasker, juice og sodavand, og frugt og tilbehør. Tryk på det, du vil bruge, så viser bartenderen, hvad du kan lave.
+
+🍹 **78 drinks, også uden alkohol.** Se dem, der kan laves nu, og dem, hvor der kun mangler én ting. Mangler en flaske, foreslår den noget andet fra hylden.
+
+🫗 **Trin for trin.** Mål i cl, tid på rystningen og mængder til flere glas. Bagefter trækkes det brugte fra lageret, og du kan fortryde.
+
+🧔 **Bland selv.** Hold på en flaske for at hælde, ryst, og servér. Bartenderen siger, hvad der mangler, før du bruger af de gode flasker. Du kan selv give ham et navn.
+
+🎡 **Lykkehjul.** Lad hjulet vælge mellem det, du kan lave, dine favoritter, ønskerne eller drinks uden alkohol.
+
+💬 **Ønsker.** Skriv for eksempel *noget friskt med gin, ikke for sødt*. Flere kan ønske, og bartenderen finder en, der passer til alle. Det virker uden AI.
+
+📷 **Scan hylden.** Tag et foto af én eller flere flasker. AI'en læser navn, størrelse og antal, og du godkender listen, før den gemmes.
+
+💰 **Barens værdi.** Skriv selv priserne, eller lad AI'en anslå dem. Skøn vises med *ca.*, og dine egne priser bliver aldrig ændret.
+
+🔒 **Må ikke røres.** Lås de fine flasker. De står på hylden, men bruges aldrig i en drink.
+
+🛒 **Køb næste gang.** Se, hvilken flaske der giver flest nye drinks.
+
+<table><tr><td width="50%"><img src="docs/img/drinks.webp" width="100%" alt="Drinks, der kan laves nu"></td><td width="50%"><img src="docs/img/trin.webp" width="100%" alt="Trin for trin"></td></tr><tr><td><img src="docs/img/bland.webp" width="100%" alt="Bland selv"></td><td><img src="docs/img/hjul.webp" width="100%" alt="Lykkehjulet"></td></tr></table>
+
+## Sammen med MenuMate og RoomMate
+
+BarMate virker alene. Har du de andre, finder de selv hinanden.
+
+**[MenuMate](https://github.com/Sipper2901/MenuMate)**
+
+- Lime, juice, fløde og sukker fra MenuMates lager står på hylden med et grønt *MM* og trækkes fra, når du laver en drink.
+- Det, du mangler, kan skrives på MenuMates indkøbsliste.
+- **Valgfrit:** foreslå noget at drikke til dagens ret. Det er slået fra fra starten, og den foreslår kun noget, du selv har stående.
+
+**[RoomMate](https://github.com/Sipper2901/RoomMate)**
+
+- Giv kontakten *BarMate Bar* et område, og sæt den ind i 3D-huset. Når du tænder den, åbner baren og starter den scene, du har valgt.
+
+## Installation
+
+1. Åbn Marketplace (tidligere HACS) i Home Assistant, tryk på de tre prikker, og vælg **Brugerdefinerede repositories**.
+2. Tilføj `https://github.com/Sipper2901/BarMate` som **Integration**, hent BarMate, og genstart.
+3. Gå til **Indstillinger → Enheder og tjenester → Tilføj integration**, og vælg BarMate.
+4. Åbn **BarMate** i sidemenuen, og tryk **Tilføj** eller **Indsæt liste**.
+
+**Scanning og prisskøn** kræver en AI under *AI Task* i Home Assistant, som kan se billeder. Vælg den i BarMates indstillinger. Fotoet sendes til den AI, du vælger, og slettes bagefter fra mediemappen.
+
+**Indsæt en liste** med én ting pr. linje:
+
+```
+3 x Aperol 70 cl 129 kr
+Gordon's Gin 70 cl, ½ tilbage
+Appelsinjuice 1 l
+```
+
+## Dashboard og automatiseringer
+
+Kort til dashboardet: `type: custom:barmate-card`
+
+| Handling | Hvad den gør |
+| --- | --- |
+| `barmate.make_drink` | Laver en drink og trækker fra lageret |
+| `barmate.spin_wheel` | Vælger en tilfældig drink, der kan laves nu |
+| `barmate.add_wish` | Lægger et ønske i baren |
+| `barmate.get_drinks` | Giver listen over drinks, der kan laves nu |
+| `barmate.pair_food` | Finder en flaske og drinks på hylden til en ret |
+
+Der er også sensorer for antal drinks, flasker, næsten tomme og værdi, og hændelserne `barmate_drink_made` og `barmate_wish_added`.
+
+## Godt at vide
+
+- Ønsker, madforslag og bartenderens smag er faste regler og ikke AI. De rammer ikke altid.
+- Alle i huset kan bruge baren. Kun administratorer kan ændre indstillinger og tømme den.
+- Alt gemmes lokalt i Home Assistant og kommer med i din sikkerhedskopi.
+- Opskrifterne ligger i [`catalog.json`](custom_components/barmate/frontend/catalog.json). Nye er velkomne.
+
+BarMate er for voksne. Antal genstande er et skøn og må aldrig bruges til at vurdere, om du kan køre bil.

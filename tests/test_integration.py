@@ -1,0 +1,290 @@
+"""BarMate i en rigtig Home Assistant."""
+
+import json
+from pathlib import Path
+
+import pytest
+from homeassistant.core import SupportsResponse
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_capture_events,
+    async_mock_service,
+)
+
+from custom_components.barmate.const import DOMAIN
+
+ROOT = Path(__file__).parent.parent / "custom_components" / DOMAIN
+BOTTLES = [
+    {"name": "Gin", "kind": "gin", "size": 70, "left": 70, "price": 100},
+    {"name": "Tonic", "kind": "tonic", "size": 100, "left": 100},
+]
+
+
+@pytest.fixture
+async def entry(hass):
+    entry = MockConfigEntry(domain=DOMAIN, title="BarMate", data={"name": "Testbaren"})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+@pytest.fixture
+async def ws(hass, entry, hass_ws_client):
+    client = await hass_ws_client(hass)
+    number = iter(range(1, 1000))
+
+    async def ask(kind, **data):
+        await client.send_json({"id": next(number), "type": f"barmate/{kind}", **data})
+        while True:
+            msg = await client.receive_json()
+            if msg["type"] == "result":
+                return msg
+
+    async def do(action, **data):
+        return await ask("do", action=action, data=data)
+
+    ask.do, ask.client = do, client
+    return ask
+
+
+def pantry(hass, items):
+    """MenuMates lager, som MenuMate selv viser det."""
+    registry = er.async_get(hass)
+    entity = registry.async_get_or_create(
+        "sensor", "menumate", "abc_pantry", suggested_object_id="mit_lager"
+    )
+    hass.states.async_set(entity.entity_id, len(items), {"items": items})
+    return entity.entity_id
+
+
+async def test_config_flow(hass):
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    assert result["type"] == "form"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"name": "Min bar"})
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert result["result"].runtime_data.settings["name"] == "Min bar"
+    again = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    assert again["reason"] == "single_instance_allowed"
+
+
+async def test_setup_and_files(hass, entry, hass_client):
+    assert "barmate" in hass.data["frontend_panels"]
+    client = await hass_client()
+    url = hass.data[DOMAIN]["url"]
+    for name in ("barmate", "logic", "art", "steps", "text", "style"):
+        response = await client.get(url.replace("barmate.js", f"{name}.js"))
+        assert response.status == 200, name
+    assert (await client.get(url.replace("barmate.js", "catalog.json"))).status == 200
+
+
+async def test_reload_and_unload(hass, entry, ws):
+    await ws.do("items", items=BOTTLES)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.barmate_bottles").state == "1"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert "barmate" not in hass.data["frontend_panels"]
+    assert (await ws.do("undo"))["error"]["code"] == "not_found"
+
+
+async def test_make_a_drink_updates_everything(hass, entry, ws):
+    events = async_capture_events(hass, "barmate_drink_made")
+    assert (await ws.do("items", items=BOTTLES))["success"]
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.barmate_drinks_you_can_make_now").state == "1"
+    assert hass.states.get("sensor.barmate_bar_value").state == "100"
+    items = entry.runtime_data.bar.data["items"]
+    used = [{"id": items[0]["id"], "amt": 5}, {"id": items[1]["id"], "amt": 15}]
+    assert (await ws.do("make", recipe="gin_tonic", servings=1, used=used))["success"]
+    assert [i["left"] for i in items] == [65, 85]
+    await hass.async_block_till_done()
+    assert events[0].data["name"] == "Gin & Tonic"
+    assert (await ws.do("undo"))["success"]
+    assert [i["left"] for i in items] == [70, 100]
+
+
+async def test_subscription(hass, entry, hass_ws_client):
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "barmate/subscribe"})
+    assert (await client.receive_json())["success"]
+    first = (await client.receive_json())["event"]
+    assert first["bar"]["settings"]["name"] == "Testbaren"
+    assert not first["links"]["shopping"]
+    await entry.runtime_data.add_wish({"who": "Anna", "text": "noget friskt"})
+    assert (await client.receive_json())["event"]["bar"]["wishes"][0]["who"] == "Anna"
+
+
+async def test_menumate_stock_and_shopping(hass, entry, ws):
+    change = async_mock_service(hass, "menumate", "update_pantry_item")
+    shop = async_mock_service(hass, "menumate", "add_shopping_item")
+    limes = {"name": "lime", "amount": 3.0, "unit": "stk", "text": "3 lime"}
+    entity = pantry(hass, [limes, {"name": "hakket oksekød", "amount": 450.0, "unit": "g"}])
+    await hass.async_block_till_done()
+    mate = entry.runtime_data
+    # Køkkenet blev fundet, da MenuMate kom til. Tilstanden læses, når den ændrer sig.
+    hass.states.async_set(entity, 1, {"items": [limes]})
+    await hass.async_block_till_done()
+    assert [i["name"] for i in mate.extra] == ["lime"]
+    await ws.do("items", items=[{"name": "Vodka", "kind": "vodka", "size": 70, "left": 70}])
+    await ws.do("items", items=[{"name": "Sukker", "kind": "sugar", "size": 1, "left": 1}])
+    assert [r["id"] for r in mate.bar.can_make(mate.extra)] == ["caipiroska"]
+    await hass.services.async_call(
+        DOMAIN, "make_drink", {"drink": "caipiroska", "servings": 2}, blocking=True
+    )
+    assert change[0].data == {"name": "lime", "unit": "stk", "change": -2}
+    assert mate.bar.data["items"][0]["left"] == 58
+    assert (await ws.do("shop", items=["Tonic", "Mynte"]))["result"] == {"added": 2}
+    assert [c.data["item"] for c in shop] == ["Tonic", "Mynte"]
+    await ws.do("settings", settings={"menumate": False})
+    assert mate.extra == []
+    assert (await ws.do("shop", items=["Tonic"]))["error"]["message"] == "no_list"
+
+
+async def test_other_shopping_list(hass, entry, ws):
+    calls = async_mock_service(hass, "todo", "add_item")
+    assert (await ws.do("settings", settings={"todo": "todo.indkoeb"}))["success"]
+    assert (await ws.do("shop", items=["Tonic"]))["success"]
+    assert calls[0].data == {"item": "Tonic", "entity_id": "todo.indkoeb"}
+
+
+async def test_switch_starts_the_scene_once(hass, entry, ws):
+    calls = async_mock_service(hass, "scene", "turn_on")
+    hass.states.async_set("scene.bar", "unknown")
+    await ws.do("settings", settings={"scene": "scene.bar"})
+    for _ in range(2):
+        await hass.services.async_call(
+            "switch", "turn_on", {"entity_id": "switch.barmate_bar"}, blocking=True
+        )
+    await hass.async_block_till_done()
+    assert len(calls) == 1
+    assert hass.states.get("switch.barmate_bar").state == "on"
+    await ws.do("open", open=False)
+    assert hass.states.get("switch.barmate_bar").state == "off"
+
+
+async def test_only_admins_change_settings(
+    hass, entry, hass_ws_client, hass_read_only_access_token
+):
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    for number, action in enumerate(("settings", "restore", "clear"), 1):
+        await client.send_json({"id": number, "type": "barmate/do", "action": action, "data": {}})
+        assert (await client.receive_json())["error"]["code"] == "unauthorized"
+    wish = {"wish": {"text": "en øl"}}
+    await client.send_json({"id": 9, "type": "barmate/do", "action": "wish", "data": wish})
+    assert (await client.receive_json())["success"]
+
+
+@pytest.mark.parametrize(
+    ("action", "data"),
+    [
+        ("items", {}),
+        ("items", {"items": [4]}),
+        ("items", {"items": [{"name": "x", "kind": "nej"}]}),
+        ("make", {"recipe": "mojito"}),
+        ("make", {"recipe": "nej", "used": []}),
+        ("make", {"recipe": "mojito", "used": [], "servings": 900}),
+        ("make", {"recipe": "mojito", "used": [{"id": "x", "amt": "y"}]}),
+        ("remove", {"what": "settings", "id": "x"}),
+        ("remove", {"what": "items", "id": "x"}),
+        ("rate", {"recipe": "nej", "rating": {"stars": 3}}),
+        ("rate", {"recipe": "mojito", "rating": {"stars": 9}}),
+        ("restore", {"bar": []}),
+        ("wish", {"wish": {"text": "  "}}),
+        ("shop", {"items": []}),
+        ("undo", {}),
+    ],
+)
+async def test_nonsense_is_refused(hass, entry, ws, action, data, caplog):
+    before = json.dumps(entry.runtime_data.bar.data)
+    assert not (await ws.do(action, **data))["success"]
+    assert json.dumps(entry.runtime_data.bar.data) == before
+    assert "Traceback" not in caplog.text
+
+
+async def test_photos(hass, entry, ws):
+    photo = "data:image/jpeg;base64,/9j/4AAQ"
+    key = (await ws("photo", save=photo))["result"]["photo"]
+    assert (await ws("photo", get=[key, "x"]))["result"]["photos"] == {key: photo}
+    for bad in ("data:text/html;base64,/9j/", "data:image/jpeg;base64,/9j/" + "A" * 200_000):
+        assert not (await ws("photo", save=bad))["success"]
+
+
+async def test_services(hass, entry, ws):
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN, "spin_wheel", {}, blocking=True, return_response=True
+        )
+    await ws.do("items", items=BOTTLES)
+    spin = await hass.services.async_call(
+        DOMAIN, "spin_wheel", {}, blocking=True, return_response=True
+    )
+    assert spin == {"id": "gin_tonic", "name": "Gin & Tonic"}
+    drinks = await hass.services.async_call(
+        DOMAIN, "get_drinks", {}, blocking=True, return_response=True
+    )
+    assert [d["id"] for d in drinks["drinks"]] == ["gin_tonic"]
+    assert hass.services.supports_response(DOMAIN, "get_drinks") == SupportsResponse.ONLY
+    for wrong in ("Findes ikke", "Mojito"):
+        with pytest.raises(ServiceValidationError):
+            await hass.services.async_call(DOMAIN, "make_drink", {"drink": wrong}, blocking=True)
+    await hass.services.async_call(DOMAIN, "add_wish", {"wish": "rom", "who": "Bo"}, blocking=True)
+    assert entry.runtime_data.bar.data["wishes"][0]["text"] == "rom"
+
+
+async def test_food_service(hass, entry, ws):
+    async def ask():
+        return await hass.services.async_call(
+            DOMAIN, "pair_food", {"dish": "Lasagne"}, blocking=True, return_response=True
+        )
+
+    assert await ask() == {"bottle": None, "drinks": []}
+    await ws.do("items", items=[{"name": "Chianti", "kind": "red_wine", "size": 75, "left": 75}])
+    assert await ask() == {"bottle": "Chianti", "drinks": []}
+
+
+async def test_scan(hass, entry, ws, tmp_path, monkeypatch):
+    """Billedet ligger kun i mediemappen, mens AI'en læser det."""
+    photo = "data:image/jpeg;base64,/9j/4AAQ"
+    assert (await ws("scan", image=photo))["error"]["message"] == "no_ai"
+    await ws.do("settings", settings={"ai": "ai_task.test"})
+    assert await async_setup_component(hass, "homeassistant", {})
+    assert await async_setup_component(hass, "ai_task", {})
+    hass.config.media_dirs = {"local": str(tmp_path)}
+    seen = []
+
+    async def answer(hass, **asked):
+        seen.append([p.name for p in tmp_path.iterdir()])
+        assert asked["entity_id"] == "ai_task.test"
+        if "attachments" not in asked:
+            return type("R", (), {"data": '{"1": 120}'})()
+        text = '{"bottles":[{"name":"Aperol","kind":"aperol","size_cl":70}]}'
+        return type("R", (), {"data": text})()
+
+    monkeypatch.setattr("homeassistant.components.ai_task.async_generate_data", answer)
+    items = (await ws("scan", image=photo))["result"]["items"]
+    assert [i["kind"] for i in items] == ["aperol"]
+    assert entry.runtime_data.bar.data["items"] == []  # først når listen er godkendt
+    assert len(seen[0]) == 1
+    assert list(tmp_path.iterdir()) == []
+    await ws.do("items", items=items)
+    assert (await ws("prices"))["result"] == {"found": 1}
+    assert entry.runtime_data.bar.data["items"][0]["price"] == 120
+    assert (await ws("prices"))["result"] == {"found": 0}
+
+
+def test_languages_match():
+    def keys(value, path=""):
+        if isinstance(value, dict):
+            return {k for key, v in value.items() for k in keys(v, f"{path}/{key}")}
+        return {path}
+
+    da, en = (
+        json.loads((ROOT / "translations" / f"{lang}.json").read_text(encoding="utf-8"))
+        for lang in ("da", "en")
+    )
+    assert keys(da) == keys(en)
