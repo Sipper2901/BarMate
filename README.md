@@ -21,6 +21,8 @@
 
 🍹 **78 drinks, også uden alkohol.** Se dem, der kan laves nu, og dem, hvor der kun mangler én ting. Mangler en flaske, foreslår den noget andet fra hylden.
 
+📝 **Egne drinks.** Skriv din egen opskrift, ret den bagefter, eller lav din egen udgave af en af de 78. Send den til en ven som tekst eller QR-kode.
+
 🫗 **Trin for trin.** Mål i cl, tid på rystningen og mængder til flere glas. Bagefter trækkes det brugte fra lageret, og du kan fortryde.
 
 🧔 **Bland selv.** Hold på en flaske for at hælde, ryst, og servér. Bartenderen siger, hvad der mangler, før du bruger af de gode flasker.
@@ -33,11 +35,15 @@
 
 📷 **Scan hylden.** Tag et foto af én eller flere flasker. AI'en læser navn, størrelse og antal, og du godkender listen, før den gemmes.
 
+🏷️ **Stregkoder.** Scan koden på flasken med appens kamera eller et foto, eller skriv tallene. Navn og størrelse slås op hos Open Food Facts. En kode, du har gemt før, slås ikke op igen.
+
 💰 **Barens værdi.** Skriv selv priserne, eller lad AI'en anslå dem. Skøn vises med *ca.*, og dine egne priser bliver aldrig ændret.
 
 🔒 **Må ikke røres.** Lås de fine flasker. De står på hylden, men bruges aldrig i en drink.
 
 💾 **Eksport og import.** Gem hele baren med fotos som en fil. Når du henter den igen, kan du tilføje kun det, du mangler, eller erstatte alt.
+
+🪫 **Når noget slipper op.** Få besked på telefonen, eller få flasken skrevet på indkøbslisten, når den er næsten tom.
 
 🛒 **Køb næste gang.** Se, hvilken flaske der giver flest nye drinks.
 
@@ -102,6 +108,8 @@ Appelsinjuice 1 l
 Den er slået fra, til en administrator tænder den under **Ønsker → Gæstemenu**. Så findes der en side i din Home Assistant, som kan åbnes uden login af alle med linket.
 
 - Gæster ser kun barens navn og de drinks, der kan laves nu. De kan bestille, men ikke ændre noget.
+- Du kan vælge, hvilke drinks der står på kortet, og sætte et loft over drinks med alkohol til hver. Loftet tælles på det navn, gæsten skriver, så det er en hjælp og ikke en kontrol.
+- Baren forbliver åben, hvis Home Assistant genstarter.
 - Der kan kun bestilles, mens baren er åben, og højst 15 gange i minuttet.
 - Linket har en lang, tilfældig nøgle. **Nyt link** gør den gamle kode ubrugelig.
 - *På wifi* bruger Home Assistants lokale adresse, *Udefra* den eksterne. De sættes under **Indstillinger → System → Netværk**. Bruger dine gæster et gæstenet uden adgang til Home Assistant, virker kun *Udefra*.
@@ -121,12 +129,13 @@ Kort til dashboardet: `type: custom:barmate-card`
 | `barmate.put_back` | Fortryder det igen |
 | `barmate.plan_party` | Vælger drinks til gæsterne og svarer, hvad der skal købes. MenuMate bruger den |
 
-Der er også sensorer for antal drinks, flasker, næsten tomme og værdi, og hændelserne `barmate_drink_made` og `barmate_wish_added`. Den sidste har `who`, `text` og `order`, så du kan få en besked på telefonen, når en gæst bestiller.
+Der er også sensorer for antal drinks, flasker, næsten tomme og værdi, og hændelserne `barmate_drink_made`, `barmate_running_low` og `barmate_wish_added`. Den sidste har `who`, `text` og `order`, så du kan få en besked på telefonen, når en gæst bestiller.
 
 ## Godt at vide
 
 - Ønsker, madforslag og bartenderens smag er faste regler og ikke AI. De rammer ikke altid.
 - Alle i huset kan bruge baren. Kun administratorer kan ændre indstillinger og tømme den.
+- Stregkoder slås op på nettet hos [Open Food Facts](https://world.openfoodfacts.org) (data under ODbL). Kun tallene sendes, og kun når du selv scanner.
 - Alt gemmes lokalt i Home Assistant og kommer med i din sikkerhedskopi.
 - Forslag til gæster handler kun om smag. Brug dem aldrig til allergi.
 - Hvor længe en åben flaske holder smagen, er et skøn. Lugt og smag, før du bruger den.

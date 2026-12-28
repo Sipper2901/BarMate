@@ -18,7 +18,7 @@ from homeassistant.helpers.http import KEY_HASS
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.util import dt as dt_util
 
-from .bar import BarError
+from .bar import BarError, new_id, norm
 from .const import DOMAIN
 
 if TYPE_CHECKING:
@@ -47,15 +47,18 @@ class Guests:
         self.on = False
         self.token = ""
         self.done: deque[str] = deque(maxlen=100)  # klar, så gæsten kan få det at vide
+        self.had: dict[str, str] = {}  # bestilling med alkohol -> navn, siden baren blev åbnet
         self._recent: deque[float] = deque(maxlen=PER_MINUTE)
 
     def load(self, data: Any) -> None:
         if isinstance(data, dict) and isinstance(token := data.get("token"), str):
             self.token = token if len(token) >= 20 else ""
             self.on = bool(data.get("on")) and bool(self.token)
+            had = data.get("had")
+            self.had = {str(k): str(v) for k, v in had.items()} if isinstance(had, dict) else {}
 
     def save(self) -> dict[str, Any]:
-        return {"on": self.on, "token": self.token}
+        return {"on": self.on, "token": self.token, "had": self.had}
 
     async def change(self, on: bool, renew: bool) -> None:
         if on and (renew or not self.token):
@@ -84,11 +87,17 @@ class Guests:
                 links.append({"kind": kind, "url": url})
         return {"on": self.on, "links": links, "path": f"{URL}/{self.token}" if self.on else ""}
 
+    def drinks(self) -> list[dict[str, Any]]:
+        """Det, der kan laves nu, og som står på kortet. Er intet valgt, er alt på kortet."""
+        known = {r["id"] for r in self.mate.bar.recipes}  # en slettet drink må ikke tømme kortet
+        chosen = known.intersection(self.mate.settings["guest_menu"])
+        return [r for r in self.mate.ready() if not chosen or r["id"] in chosen]
+
     def menu(self) -> dict[str, Any]:
         mate = self.mate
         kinds = mate.catalog["kinds"]
         drinks = []
-        for recipe in mate.ready() if mate.open else []:
+        for recipe in self.drinks() if mate.open else []:
             used = [i[0] for i in recipe["ing"] if i[0] in kinds and i[0] != "ice"]
             drinks.append(
                 {
@@ -104,6 +113,7 @@ class Guests:
             "keeper": mate.settings["keeper"],
             "language": mate.settings["language"],
             "open": mate.open,
+            "max": mate.settings["guest_max"],
             # Kun om der er en mærkedag i dag, aldrig hvis
             "season": mate.settings["season"],
             "special": any(d["day"] == f"{dt_util.now():%m-%d}" for d in mate.settings["days"]),
@@ -129,14 +139,26 @@ class Guests:
         if not isinstance(wish["who"], str) or not wish["who"].strip():
             raise BarError("who")
         if (key := data.get("recipe")) is not None:
-            drink = next((r for r in mate.ready() if r["id"] == key), None)
+            drink = next((r for r in self.drinks() if r["id"] == key), None)
             if drink is None:
                 raise BarError("recipe")
             wish.update(recipe=drink["id"], text=mate.title(drink))
         elif not isinstance(wish["text"], str):
             raise BarError("text")
+        # Et ønske med egne ord kan være hvad som helst, så det tæller som en med alkohol
+        strong = key is None or "zero" not in drink["tags"]
+        name, most = norm(wish["who"])[:30].strip(), mate.settings["guest_max"]
+        if strong and most and list(self.had.values()).count(name) >= most:
+            raise BarError("limit")
         self._recent.append(now)
-        return (await mate.add_wish(wish))["id"]
+        wish["id"] = new_id()
+        if strong:
+            self.had[wish["id"]] = name
+        try:
+            return (await mate.add_wish(wish))["id"]
+        except BarError:
+            self.had.pop(wish["id"], None)
+            raise
 
 
 def _guests(request: web.Request, token: str) -> Guests | None:

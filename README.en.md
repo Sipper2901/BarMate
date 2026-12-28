@@ -21,6 +21,8 @@
 
 🍹 **78 drinks, alcohol-free ones too.** See what you can make now and what is only one thing short. If a bottle is missing, it suggests something else from the shelf.
 
+📝 **Your own drinks.** Write a recipe, edit it later, or make your own version of one of the 78. Send it to a friend as text or a QR code.
+
 🫗 **Step by step.** Amounts in cl, a shake timer and scaling for more glasses. Afterwards what you used comes out of stock, and you can undo it.
 
 🧔 **Mix your own.** Hold a bottle to pour, shake, and serve. The bartender tells you what is missing before you use the good bottles.
@@ -33,11 +35,15 @@
 
 📷 **Scan the shelf.** Take a photo of one or more bottles. The AI reads name, size and count, and you approve the list before it is saved.
 
+🏷️ **Barcodes.** Scan the code on the bottle with the app's camera or a photo, or type the digits. Name and size are looked up at Open Food Facts. A code you have saved before is not looked up again.
+
 💰 **What the bar is worth.** Enter prices yourself or let the AI estimate them. Estimates are marked *ca.*, and your own prices are never changed.
 
 🔒 **Do not touch.** Lock the good bottles. They stay on the shelf but are never used in a drink.
 
 💾 **Export and import.** Save the whole bar with photos as a file. When you open it again, add only what you're missing or replace everything.
+
+🪫 **When something runs out.** Get a message on your phone, or have the bottle put on the shopping list, when it is nearly empty.
 
 🛒 **Buy next.** See which bottle unlocks the most new drinks.
 
@@ -102,6 +108,8 @@ Orange juice 1 l
 It is off until an administrator turns it on under **Wishes → Guest menu**. Your Home Assistant then has one page that anyone with the link can open without logging in.
 
 - Guests only see the bar's name and the drinks you can make now. They can order but not change anything.
+- You can choose which drinks are on the menu and limit the drinks with alcohol for each guest. The limit counts the name the guest types, so it is a help and not a control.
+- The bar stays open if Home Assistant restarts.
 - Orders are only taken while the bar is open, at most 15 a minute.
 - The link has a long random key. **New link** makes the old code useless.
 - *On your wifi* uses Home Assistant's local address, *From anywhere* the external one. Set them under **Settings → System → Network**. If your guests are on a guest network without access to Home Assistant, only *From anywhere* works.
@@ -121,12 +129,13 @@ Dashboard card: `type: custom:barmate-card`
 | `barmate.put_back` | Undoes it again |
 | `barmate.plan_party` | Picks drinks for the guests and answers what to buy. Used by MenuMate |
 
-There are also sensors for number of drinks, bottles, running low and value, and the events `barmate_drink_made` and `barmate_wish_added`. The latter carries `who`, `text` and `order`, so you can get a message on your phone when a guest orders.
+There are also sensors for number of drinks, bottles, running low and value, and the events `barmate_drink_made`, `barmate_running_low` and `barmate_wish_added`. The latter carries `who`, `text` and `order`, so you can get a message on your phone when a guest orders.
 
 ## Good to know
 
 - Wishes, food suggestions and the bartender's taste are fixed rules, not AI. They won't always hit the mark.
 - Everyone in the home can use the bar. Only administrators can change settings or empty it.
+- Barcodes are looked up online at [Open Food Facts](https://world.openfoodfacts.org) (data under ODbL). Only the digits are sent, and only when you scan.
 - Everything is stored locally in Home Assistant and is part of your backup.
 - The recipes are in [`catalog.json`](custom_components/barmate/frontend/catalog.json). New ones are welcome.
 

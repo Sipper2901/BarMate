@@ -33,7 +33,7 @@ Sukker
 Kaffe
 Isterninger
 Angostura`;
-const SETTINGS = { name: "BarMate", keeper: "Mads", pair: false, language: "auto", low: 25, menumate: true, todo: "", scene: "", ai: "", voice: true, season: "auto", days: [], phones: [], exclude: [] };
+const SETTINGS = { name: "BarMate", keeper: "Mads", pair: false, language: "auto", low: 25, menumate: true, todo: "", scene: "", ai: "", voice: true, season: "auto", days: [], phones: [], low_tell: false, low_shop: false, guest_menu: [], guest_max: 0, exclude: [] };
 class Demo {
   constructor(cat) {
     this.cat = cat; this.pics = {}; this.open = false; this.admin = true; this.language = navigator.language || "da"; this.currency = "DKK"; this.dinner = "";
@@ -78,6 +78,7 @@ class Demo {
     else if (a === "restore" && d.add) { const known = (i) => b.items.some((x) => L.norm(x.name) === L.norm(i.name) && x.kind === i.kind && x.size === i.size), fresh = d.bar.items.filter((i) => this.cat.kinds[i.kind] && !known(i)); b.items.push(...fresh.map((i) => ({ ...i, id: b.items.some((x) => x.id === i.id) ? id() : i.id }))); const guests = (d.bar.people || []).filter((p) => p?.name && !b.people.some((x) => L.norm(x.name) === L.norm(p.name))); b.people.push(...copy(guests).map((p) => ({ had: {}, ...p, id: id() }))); out = { added: fresh.length + guests.length }; }
     else if (a === "restore") { if (!Array.isArray(d.bar?.items) || d.bar.items.some((i) => !this.cat.kinds[i.kind])) throw new Error("backup"); this.bar = { recipes: [], ratings: {}, wishes: [], log: [], people: [], stats: {}, ...copy(d.bar), settings: { ...SETTINGS, ...d.bar.settings } }; out = { added: this.bar.items.length }; }
     else if (a === "clear") this.bar = { settings: b.settings, items: [], recipes: [], ratings: {}, wishes: [], log: [], people: [], stats: {} };
+    else if (a === "barcode") return { item: null }; // prøveudgaven slår ikke noget op
     else if (a === "shop") throw new Error("no_list");
     this.send(); return out;
   }

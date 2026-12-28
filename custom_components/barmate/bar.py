@@ -57,6 +57,10 @@ DEFAULTS: dict[str, Any] = {
     "season": "auto",
     "days": [],
     "phones": [],
+    "low_tell": False,
+    "low_shop": False,
+    "guest_menu": [],
+    "guest_max": 0,
     "todo": "",
     "scene": "",
     "ai": "",
@@ -181,6 +185,17 @@ def _key(value: Any, what: str) -> str:
     return value
 
 
+def clean_code(value: Any) -> str:
+    """En stregkode med rigtigt kontrolciffer. En amerikansk på 12 tal får et nul foran."""
+    code = value if isinstance(value, str) else ""
+    if not re.match(r"^(\d{8}|\d{12,14})\Z", code, re.ASCII):
+        raise BarError("code")
+    total = sum(int(n) * (3 if i % 2 == 0 else 1) for i, n in enumerate(reversed(code[:-1])))
+    if (total + int(code[-1])) % 10:
+        raise BarError("code")
+    return f"0{code}" if len(code) == 12 else code
+
+
 def _round(value: float) -> float:
     """To decimaler, afrundet som i JavaScript, så skærmen og Home Assistant altid er enige."""
     return math.floor(value * 100 + 0.5) / 100
@@ -255,6 +270,8 @@ class Bar:
             item["abv"] = _number(row["abv"], 0, 96, "abv")
         if row.get("photo"):
             item["photo"] = _key(row["photo"], "photo")
+        if row.get("code"):
+            item["code"] = clean_code(row["code"])
         if row.get("opened"):
             item["opened"] = _day(row["opened"])
         if row.get("keep") is True:
@@ -270,9 +287,19 @@ class Bar:
         ing: list[list[Any]] = []
         for line in lines:
             kind, amount, role, unit = (*line, "", "")[:4] if len(line) == 2 else (*line, "")[:4]
-            if kind not in self.kinds or role not in ROLES or unit not in UNITS:
+            if (
+                (kind not in self.kinds and kind != "water")
+                or role not in ROLES
+                or unit not in UNITS
+            ):
                 raise BarError("ingredients")
             ing.append([kind, _number(amount, 0.01, 200, "amount"), role, unit])
+        if all(line[0] in ("water", "ice") for line in ing):
+            raise BarError("ingredients")
+        # Regnes altid ud, for børn får kun drinks med det mærke
+        strong = any(self.kinds[line[0]].get("abv") for line in ing if line[0] != "water")
+        tags = [t for t in row.get("tags", []) if isinstance(t, str) and KEY.match(t)]
+        tags = [t for t in dict.fromkeys(tags) if t != "zero"][:10]
         glass, how = row.get("glass", "low"), row.get("how", "build")
         colour = row.get("col", "#eebc62")
         if glass not in GLASSES or how not in METHODS or not COLOUR.match(str(colour)):
@@ -284,7 +311,7 @@ class Bar:
             "glass": glass,
             "how": how,
             "col": colour,
-            "tags": [t for t in row.get("tags", []) if isinstance(t, str) and KEY.match(t)][:10],
+            "tags": tags if strong else [*tags, "zero"],
             "ing": ing,
         }
 
@@ -434,6 +461,10 @@ class Bar:
             "phones": [p for p in row.get("phones") or [] if isinstance(p, str) and PHONE.match(p)][
                 :10
             ],
+            "low_tell": bool(row.get("low_tell", False)),
+            "low_shop": bool(row.get("low_shop", False)),
+            "guest_menu": self._keys(row.get("guest_menu")),
+            "guest_max": int(_number(row.get("guest_max", 0), 0, 20, "guest_max")),
             "todo": _text(row.get("todo"), 255, "todo", required=False),
             "scene": _text(row.get("scene"), 255, "scene", required=False),
             "ai": _text(row.get("ai"), 255, "ai", required=False),
@@ -441,6 +472,11 @@ class Bar:
             if isinstance(exclude, list)
             else [],
         }
+
+    @staticmethod
+    def _keys(rows: Any) -> list[str]:
+        rows = rows if isinstance(rows, list) else []
+        return list(dict.fromkeys(r for r in rows if isinstance(r, str) and KEY.match(r)))[:300]
 
     def _look(self, row: Any) -> dict[str, str]:
         """Bartenderens udseende. Det første valg i kataloget er den oprindelige."""
@@ -981,6 +1017,13 @@ class Bar:
         return round(
             sum(i["left"] / i["size"] * i["price"] for i in self.data["items"] if "price" in i)
         )
+
+    def runs_out(self) -> dict[str, bool]:
+        """Er tingen ved at være tom? Ikke når der står en fuld af samme slags ved siden af."""
+        low = {i["id"] for i in self.low()}
+        mine = [i for i in self.data["items"] if not i.get("keep")]
+        full = {i["kind"] for i in mine if i["id"] not in low and i["kind"] != "other"}
+        return {i["id"]: i["id"] in low and i["kind"] not in full for i in mine}
 
     def low(self) -> list[dict[str, Any]]:
         limit = self.data["settings"]["low"]

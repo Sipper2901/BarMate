@@ -6,6 +6,7 @@ import * as L from "../custom_components/barmate/frontend/logic.js";
 import { translator } from "../custom_components/barmate/frontend/text.js";
 import { steps, amountText } from "../custom_components/barmate/frontend/steps.js";
 import * as A from "../custom_components/barmate/frontend/art.js";
+import * as B from "../custom_components/barmate/frontend/barcode.js";
 
 const cat = JSON.parse(fs.readFileSync(new URL("../custom_components/barmate/frontend/catalog.json", import.meta.url)));
 const cases = JSON.parse(fs.readFileSync(new URL("./cases.json", import.meta.url)));
@@ -182,4 +183,42 @@ test("alle bartendere kan tegnes, og alle valg har en tekst", () => {
 test("årstidens drinks findes i kataloget", () => {
   const src = fs.readFileSync(new URL("../custom_components/barmate/frontend/season.js", import.meta.url), "utf8").match(/const TASTE = (\{.*\});/)[1];
   for (const [ids] of Object.values(new Function(`return ${src}`)())) for (const id of ids) assert.ok(by(id), id);
+});
+
+// ---- 0.8.0 ----
+const SIDE = ["3211", "2221", "2122", "1411", "1132", "1231", "1114", "1312", "1213", "3112"], ODD = ["LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG", "LGGLLG", "LGGGLL", "LGLGLG", "LGLGGL", "LGGLGL"];
+const bars = (code) => {
+  const rev = (s) => [...s].reverse().join(""), half = code.length === 13 ? 6 : 4, d = code.length === 13 ? code.slice(1) : code, set = code.length === 13 ? ODD[code[0]] : "LLLL";
+  const runs = `111${[...d.slice(0, half)].map((n, i) => (set[i] === "L" ? SIDE[n] : rev(SIDE[n]))).join("")}11111${[...d.slice(half)].map((n) => SIDE[n]).join("")}111`;
+  return [...runs].flatMap((w, i) => Array(+w).fill(i % 2 ? 1 : 0));
+};
+// Et "foto": skaleret, drejet, uskarpt, med støj og skæv belysning
+function photo(code, { width = 900, height = 500, unit = 4, angle = 0, blur = 0, noise = 0, flip = false } = {}) {
+  const m = bars(code), data = new Uint8ClampedArray(width * height * 4), cos = Math.cos(angle), sin = Math.sin(angle); let seed = 5; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5;
+  const at = (x, y) => { const X = (x - width / 2) * cos + (y - height / 2) * sin, Y = -(x - width / 2) * sin + (y - height / 2) * cos, i = Math.floor((flip ? -X : X) / unit + m.length / 2); return Math.abs(Y) < 120 && i >= 0 && i < m.length ? m[i] : 1; };
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) { let v = 0, n = 0; for (let k = -blur; k <= blur; k += 1) { v += at(x + k, y); n++; } const g = (40 + 170 * (v / n)) * (0.6 + (0.4 * x) / width) + rnd() * noise, i = (y * width + x) * 4; data[i] = data[i + 1] = data[i + 2] = g; data[i + 3] = 255; }
+  return { data, width, height };
+}
+test("stregkoder læses på et foto", () => {
+  for (const code of ["5010103800457", "8000040000802", "0080432400432", "9780201379624", "96385074"]) {
+    for (const o of [{}, { flip: true }, { unit: 2.3, noise: 20 }, { angle: 0.12, blur: 1, noise: 25 }, { angle: Math.PI / 2, height: 900, blur: 1 }]) assert.equal(B.readImage(photo(B.cleanCode(code), o)), code, JSON.stringify([code, o]));
+  }
+});
+test("ingen kode er bedre end en forkert", () => {
+  let seed = 9; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let n = 0; n < 6; n++) { const width = 600, height = 300, data = new Uint8ClampedArray(width * height * 4), cols = Array.from({ length: width }, () => rnd() * 255), wide = 1 + n; for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) data.fill(cols[Math.floor(x / wide)], (y * width + x) * 4, (y * width + x) * 4 + 3); assert.equal(B.readImage({ data, width, height }), ""); }
+  assert.equal(B.cleanCode("5010103800458"), ""); assert.equal(B.cleanCode("080432400432"), "0080432400432"); assert.equal(B.cleanCode("5 010103 800457"), "5010103800457"); assert.equal(B.cleanCode("hej"), "");
+});
+test("en opskrift kan sendes og hentes", () => {
+  const own = L.cleanRecipe(cat, { name: "Fars 50% | æble = \u{1F378}", glass: "low", how: "stir", col: "#aa1122", tags: ["strong", "zero", "x"], ing: [["gin", 4.5], ["orange", 0.5, "gar"], ["mint", 8, "mud", "leaf"], ["water", 2]] });
+  assert.deepEqual(own.tags, ["strong"]); const sent = L.writeRecipe(own); assert.deepEqual(L.readRecipe(cat, `Prøv den her!\r\n4,5 cl gin\r\n\r\n${sent}\r\n`), own);
+  for (const r of cat.recipes) { const c = L.cleanRecipe(cat, r); assert.ok(c, r.id); assert.deepEqual(L.readRecipe(cat, L.writeRecipe(c)).ing, c.ing, r.id); assert.ok(L.writeRecipe(c).length < 213, r.id); }
+  for (const bad of ["", "hej", "BarMate:", "BarMate:x|low|stir|fff||", "BarMate:x|low|stir|fff||guld=2", "BarMate:x|low|stir|fff||gin=-2", "BarMate:x|low|stir|fff||constructor=2", "BarMate:|low|stir|fff||gin=2", "BarMate:x|low|stir|fff||water=2"]) assert.equal(L.readRecipe(cat, bad), null, bad);
+  // Det, der tegnes, må aldrig være kode fra andre
+  const evil = L.readRecipe(cat, 'BarMate:<img src=x>|"><script>|x|"/><script>|<b>|gin=2'); assert.match(evil.col, /^#[0-9a-f]{6}$/); assert.equal(evil.glass, "low"); assert.deepEqual(evil.tags, []);
+});
+test("ingen ingrediens forsvinder fra trinene, uanset hvordan drinken laves", () => {
+  const t = translator("da");
+  for (const how of L.METHODS) for (const role of L.ROLES.filter((r) => r !== "opt")) { const r = { ...L.cleanRecipe(cat, { name: "x", how, ing: [["gin", 4], ["campari", 2, role]] }) }; assert.ok(steps(t, cat, r, L.plan(cat, full, r).lines, () => "").some((s) => /campari/i.test(s.text)), `${how} ${role}`); }
+  for (const [p, list] of [["gl", L.GLASSES], ["how", L.METHODS], ["ro", L.ROLES], ["un", L.UNITS], ["t", L.MARKS]]) for (const x of list) assert.ok(t.has(`${p}_${x}`), `${p}_${x}`);
 });
