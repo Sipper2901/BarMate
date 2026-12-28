@@ -49,6 +49,7 @@ BarMate works on its own. If you have the others, they find each other.
 
 - Lime, juice, cream and sugar from MenuMate's stock appear on the shelf with a green *MM* and are deducted when you make a drink.
 - What you are missing can go on MenuMate's shopping list.
+- From MenuMate 0.44.0 every dish has a *What goes with it?* button. It suggests bottles from your bar, and the one you choose is taken out of stock. Locked bottles are never suggested.
 - **Optional:** suggest something to drink with today's dish. It is off by default, and it only suggests something you have in stock.
 
 **[RoomMate](https://github.com/Sipper2901/RoomMate)**
@@ -83,6 +84,8 @@ Dashboard card: `type: custom:barmate-card`
 | `barmate.add_wish` | Leaves a wish at the bar |
 | `barmate.get_drinks` | Returns the drinks you can make now |
 | `barmate.pair_food` | Finds a bottle and drinks on the shelf for a dish |
+| `barmate.use_bottle` | Uses some of a bottle without making a drink. With no amount, what is left in the open one |
+| `barmate.put_back` | Undoes it again |
 
 There are also sensors for number of drinks, bottles, running low and value, and the events `barmate_drink_made` and `barmate_wish_added`.
 

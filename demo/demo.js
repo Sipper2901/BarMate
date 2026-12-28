@@ -68,8 +68,8 @@ class Demo {
     else if (a === "recipe") { const r = { ...d.recipe, own: true, id: d.recipe.id || `own-${id()}` }; this.put(b.recipes, r); out = { id: r.id }; }
     else if (a === "rate") b.ratings[d.recipe] = d.rating;
     else if (a === "wish") this.put(b.wishes, { ...d.wish, id: id() });
-    else if (a === "make") { const used = []; for (const u of d.used) { const i = b.items.find((x) => x.id === u.id); if (i) { i.left = L.round(i.left - u.amt); used.push(u); } } b.log.push({ id: id(), recipe: d.recipe, servings: d.servings, at: new Date().toISOString(), used }); }
-    else if (a === "undo") { for (const u of b.log.pop()?.used || []) { const i = b.items.find((x) => x.id === u.id); if (i) i.left = L.round(i.left + u.amt); } }
+    else if (a === "make") { const used = []; for (const u of d.used) { const i = b.items.find((x) => x.id === u.id); if (i) { i.left = L.round(i.left - u.amt); used.push(u); } } b.log.push({ id: id(), recipe: d.recipe, servings: d.servings, at: new Date().toISOString(), used }); out = { log: b.log.at(-1).id }; }
+    else if (a === "undo") { const at = d.id ? b.log.findIndex((x) => x.id === d.id) : b.log.length - 1; for (const u of b.log.splice(at, 1)[0]?.used || []) { const i = b.items.find((x) => x.id === u.id); if (i) i.left = L.round(i.left + u.amt); } }
     else if (a === "open") this.open = d.open;
     else if (a === "settings") Object.assign(b.settings, d.settings, { name: d.settings.name?.trim() || b.settings.name });
     else if (a === "restore" && d.add) { const known = (i) => b.items.some((x) => L.norm(x.name) === L.norm(i.name) && x.kind === i.kind && x.size === i.size), fresh = d.bar.items.filter((i) => this.cat.kinds[i.kind] && !known(i)); b.items.push(...fresh.map((i) => ({ ...i, id: b.items.some((x) => x.id === i.id) ? id() : i.id }))); out = { added: fresh.length }; }

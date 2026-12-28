@@ -20,18 +20,18 @@ from homeassistant.core import (
 )
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.http import KEY_HASS
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
 from . import scan
-from .bar import KEY, BarError, load_catalog, new_id
+from .bar import ALCOHOL, KEY, BarError, load_catalog, new_id
 from .const import DOMAIN, PANEL_URL, SIGNAL, STATIC_URL
 from .coordinator import BarMate, BarMateEntry
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = ["sensor", "switch"]
-ALCOHOL = ("spirit", "liqueur", "wine")
 FRONTEND = Path(__file__).parent / "frontend"
 
 
@@ -92,7 +92,7 @@ class BackupView(HomeAssistantView):
     name = "api:barmate:backup"
 
     async def get(self, request: web.Request) -> web.Response:
-        if (mate := _mate(request.app["hass"])) is None:
+        if (mate := _mate(request.app[KEY_HASS])) is None:
             return self.json_message("BarMate is not set up", 404)
         response = self.json(mate.backup())
         name = f"barmate-{dt_util.now():%Y-%m-%d}.json"
@@ -157,7 +157,7 @@ async def _make(mate: BarMate, data: dict[str, Any]) -> Any:
 
 
 async def _undo(mate: BarMate, data: dict[str, Any]) -> None:
-    mate.bar.undo()
+    mate.bar.undo(data.get("id"))
     await mate.changed()
 
 
@@ -166,6 +166,11 @@ async def _shop(mate: BarMate, data: dict[str, Any]) -> Any:
     if not isinstance(items, list) or not 1 <= len(items) <= 30:
         raise BarError("name")
     return {"added": await mate.shop([str(i) for i in items])}
+
+
+async def _refresh(mate: BarMate, data: dict[str, Any]) -> None:
+    """Friske lister over AI, indkøbslister og scener, når indstillingerne åbnes."""
+    mate.tell()
 
 
 async def _open(mate: BarMate, data: dict[str, Any]) -> None:
@@ -203,6 +208,7 @@ ACTIONS: dict[str, Action] = {
     "undo": _undo,
     "shop": _shop,
     "open": _open,
+    "refresh": _refresh,
 }
 # Alle i huset må bruge baren. Kun administratorer må ændre opsætningen eller rydde den.
 ADMIN_ACTIONS: dict[str, Action] = {"settings": _settings, "restore": _restore, "clear": _clear}
@@ -231,7 +237,7 @@ async def ws_do(
         result = await {**ACTIONS, **ADMIN_ACTIONS}[action](mate, msg["data"])
     except BarError as err:
         connection.send_error(msg["id"], "bar", str(err))
-    except (KeyError, TypeError, AttributeError, ValueError):
+    except (KeyError, TypeError, AttributeError, ValueError, vol.Invalid):
         connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "invalid")
     except HomeAssistantError as err:
         connection.send_error(msg["id"], "home_assistant", str(err)[:200])
@@ -325,7 +331,7 @@ def _register_services(hass: HomeAssistant) -> None:
         return found
 
     def refuse(err: BarError) -> ServiceValidationError:
-        known = {"recipe", "missing", "no_list"}
+        known = {"recipe", "missing", "no_list", "bottle", "locked", "empty"}
         key = str(err) if str(err) in known else "invalid"
         return ServiceValidationError(translation_domain=DOMAIN, translation_key=key)
 
@@ -353,8 +359,8 @@ def _register_services(hass: HomeAssistant) -> None:
 
     async def get_drinks(call: ServiceCall) -> ServiceResponse:
         bar = mate()
-        ready = bar.bar.can_make(bar.extra)
-        return {"drinks": [{"id": r["id"], "name": bar.title(r), "tags": r["tags"]} for r in ready]}
+        rows = [{"id": r["id"], "name": bar.title(r), "tags": r["tags"]} for r in bar.ready()]
+        return {"drinks": rows}
 
     async def pair_food(call: ServiceCall) -> ServiceResponse:
         bar = mate()
@@ -362,7 +368,38 @@ def _register_services(hass: HomeAssistant) -> None:
         return {
             "bottle": fit["bottle"]["name"] if fit["bottle"] else None,
             "drinks": [bar.title(r) for r in fit["drinks"]],
+            "bottles": [
+                {
+                    "id": i["id"],
+                    "name": i["name"],
+                    "left": i["left"],
+                    "open": bar.bar.open_left(i),
+                    "size": i["size"],
+                    "glass": bar.bar.glass(i),
+                }
+                for i in bar.bar.bottles_for(call.data["dish"])[:4]
+            ],
         }
+
+    async def use_bottle(call: ServiceCall) -> ServiceResponse:
+        bar = mate()
+        try:
+            now = dt_util.now().isoformat(timespec="seconds")
+            used = bar.bar.use_bottle(call.data["bottle"], call.data.get("cl"), now)
+        except BarError as err:
+            raise refuse(err) from err
+        await bar.changed()
+        return used
+
+    async def put_back(call: ServiceCall) -> ServiceResponse:
+        """Fortryd ``use_bottle``. Er det allerede fortrudt, sker der ikke noget."""
+        bar = mate()
+        try:
+            bar.bar.undo(call.data["log"])
+        except BarError:
+            return {"done": False}
+        await bar.changed()
+        return {"done": True}
 
     servings = vol.All(vol.Coerce(int), vol.Range(1, 24))
     hass.services.async_register(
@@ -388,5 +425,25 @@ def _register_services(hass: HomeAssistant) -> None:
         pair_food,
         vol.Schema({vol.Required("dish"): cv.string}),
         supports_response=only,
+    )
+    optional = SupportsResponse.OPTIONAL
+    hass.services.async_register(
+        DOMAIN,
+        "use_bottle",
+        use_bottle,
+        vol.Schema(
+            {
+                vol.Required("bottle"): cv.string,
+                vol.Optional("cl"): vol.All(vol.Coerce(float), vol.Range(0.1, 1000)),
+            }
+        ),
+        supports_response=optional,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "put_back",
+        put_back,
+        vol.Schema({vol.Required("log"): cv.string}),
+        supports_response=optional,
     )
     hass.services.async_register(DOMAIN, "get_drinks", get_drinks, empty, supports_response=only)

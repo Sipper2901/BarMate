@@ -80,6 +80,30 @@
           "description": "The name of the dish."
         }
       }
+    },
+    "use_bottle": {
+      "name": "Use a bottle",
+      "description": "Takes from a bottle on the shelf without making a drink.",
+      "fields": {
+        "bottle": {
+          "name": "Bottle",
+          "description": "The name of the bottle."
+        },
+        "cl": {
+          "name": "Amount",
+          "description": "How much, in cl. Leave empty to use what is left in the open bottle."
+        }
+      }
+    },
+    "put_back": {
+      "name": "Put back",
+      "description": "Undoes using a bottle.",
+      "fields": {
+        "log": {
+          "name": "Receipt",
+          "description": "The log value returned by Use a bottle."
+        }
+      }
     }
   },
   "exceptions": {
@@ -97,6 +121,15 @@
     },
     "invalid": {
       "message": "BarMate couldn't use that."
+    },
+    "bottle": {
+      "message": "That bottle is not in the bar."
+    },
+    "locked": {
+      "message": "That bottle is off limits."
+    },
+    "empty": {
+      "message": "That bottle is empty."
     }
   }
 }

@@ -34,12 +34,11 @@ class DrinksSensor(BarMateEntity, SensorEntity):
 
     @property
     def native_value(self) -> int:
-        return len(self.mate.bar.can_make(self.mate.extra))
+        return len(self.mate.ready())
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        ready = self.mate.bar.can_make(self.mate.extra)
-        return {"drinks": [self.mate.title(r) for r in ready]}
+        return {"drinks": [self.mate.title(r) for r in self.mate.ready()]}
 
 
 class BottlesSensor(BarMateEntity, SensorEntity):

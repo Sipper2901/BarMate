@@ -38,6 +38,12 @@
     },
     "pair_food": {
       "service": "mdi:silverware-fork-knife"
+    },
+    "use_bottle": {
+      "service": "mdi:bottle-wine"
+    },
+    "put_back": {
+      "service": "mdi:undo"
     }
   }
 }

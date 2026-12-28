@@ -70,3 +70,26 @@ test("skærmens tekst findes på begge sprog", () => {
   for (const [, key] of src.matchAll(/\bt\("([a-z0-9_]+)"/g)) assert.ok(t.has(key), key);
 });
 test("køb næste gang", () => { const less = full.filter((i) => i.kind !== "amaretto"); const buy = L.buyNext(cat, less, cat.recipes); assert.equal(buy[0].kind, "amaretto"); assert.ok(buy[0].ids.length >= 3); });
+
+test("fejl fundet ved gennemlæsning, som ikke må komme igen", () => {
+  // Spiritus vinder over frugt, der også står på etiketten
+  for (const [name, kind] of [["Whitley Neill Rhubarb & Ginger Gin", "gin"], ["Orange Gin", "gin"], ["Vodka Citron", "vodka"], ["Ginger beer", "ginger_beer"], ["Kaffe patroner", "coffee"], ["Port", "port"]]) assert.equal(L.guess(cat, name), kind, name);
+  // Danske tusinder og 129,-
+  assert.equal(L.num("1.299,95"), 1299.95); assert.equal(L.num("1.299"), 1299); assert.equal(L.num("0.7"), 0.7); assert.equal(L.num("0,7"), 0.7); assert.equal(L.num("abc"), null); assert.equal(L.num(""), null);
+  assert.equal(L.parseLine(cat, "Hennessy XO 70 cl 1.299 kr").price, 1299); assert.equal(L.parseLine(cat, "Aperol 70 cl 129,-").price, 129); assert.equal(L.parseLine(cat, "Aperol 129,95 kr").price, 129.95);
+  assert.equal(L.parseLine(cat, "2 flasker Gordon's Gin 70 cl").left, 140); assert.equal(L.parseLine(cat, "Aperol 70 cl x 3").left, 210); assert.equal(L.parseLine(cat, "12 x Cola 33 cl").left, 396);
+  // Dubletter lægges sammen, og en pris, man selv har skrevet, bliver stående
+  const old = [{ id: "a", name: "Aperol", kind: "aperol", size: 70, left: 35, price: 99, keep: true }], line = L.parseLine(cat, "aperol 70 cl");
+  assert.deepEqual(L.merge(old, [line, line]), [{ id: "a", name: "Aperol", kind: "aperol", size: 70, left: 175, price: 99, keep: true }]);
+  assert.equal(L.merge(old, [{ ...line, price: 150, est: true }])[0].price, 99); assert.equal(L.merge([], [line, line]).length, 1);
+  // Skiver i stedet for "0,2 appelsin"
+  const t = translator("da"); assert.equal(amountText(t, cat, ["orange", 0.1, "gar"], 1), "en skive"); assert.equal(amountText(t, cat, ["orange", 0.2], 1), "2 skiver"); assert.equal(amountText(t, cat, ["orange", 0.1, "gar"], 3), "3 skiver"); assert.equal(amountText(t, cat, ["bitters", 1, "", "dash"], 1), "1 stænk");
+  for (const lang of ["da", "en"]) for (const r of cat.recipes) for (const ing of r.ing) if (cat.kinds[ing[0]]?.u === "stk") assert.doesNotMatch(amountText(translator(lang), cat, ing, 3), /^0[.,]/, r.id);
+  // En blanding uden alkohol tæller med under "Uden alkohol"
+  assert.ok(L.mixRecipe(cat, [["orange_juice", 10], ["soda", 5]], {}, "x", "x").tags.includes("zero")); assert.ok(!L.mixRecipe(cat, [["gin", 5]], {}, "x", "x").tags.includes("zero"));
+  // Retter, der før gav forkerte forslag
+  const wine = Object.keys(cat.kinds).map((k) => ({ id: k, name: k, kind: k, size: cat.kinds[k].size, left: cat.kinds[k].size })), food = (d) => L.pairFood(cat, wine, cat.recipes, d)?.bottle?.kind;
+  assert.equal(food("Ris med kylling"), "white_wine"); assert.equal(food("Fiskekager"), "white_wine"); assert.equal(food("Salamipizza"), "red_wine"); assert.equal(food("Pizza med salami"), "red_wine"); assert.equal(food("Hakkebøf"), "red_wine"); assert.equal(food("Æggekage"), "white_wine"); assert.equal(food("Frokosttallerken"), "aquavit"); assert.equal(food("Mac and cheese"), undefined);
+  for (const d of ["Frikadeller med kartofler", "Kødboller i tomatsauce", "Karbonader", "Moussaka"]) assert.equal(food(d), "red_wine", d);
+  for (const d of ["Fiskefrikadeller", "Boller i karry", "Wienerschnitzel", "Quiche", "Paella"]) assert.equal(food(d), "white_wine", d);
+});

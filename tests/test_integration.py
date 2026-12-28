@@ -153,6 +153,48 @@ async def test_menumate_stock_and_shopping(hass, entry, ws):
     assert (await ws.do("shop", items=["Tonic"]))["error"]["message"] == "no_list"
 
 
+async def test_screen_hears_when_menumate_starts(hass, entry, hass_ws_client):
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "barmate/subscribe"})
+    await client.receive_json()
+    assert not (await client.receive_json())["event"]["links"]["menumate"]
+    async_mock_service(hass, "menumate", "add_shopping_item")
+    await hass.async_block_till_done()
+    assert (await client.receive_json())["event"]["links"]["menumate"]
+
+
+async def test_undo_by_id(hass, entry, ws):
+    await ws.do("items", items=BOTTLES)
+    gin = entry.runtime_data.bar.data["items"][0]
+    use = [{"id": gin["id"], "amt": 5}]
+    first = (await ws.do("make", recipe="gin_tonic", used=use))["result"]["log"]
+    await ws.do("make", recipe="gin_tonic", used=[{"id": gin["id"], "amt": 7}])
+    assert (await ws.do("undo", id=first))["success"]
+    assert gin["left"] == 63
+
+
+async def test_bottle_for_dinner(hass, entry, ws):
+    wine = {"name": "Chianti", "kind": "red_wine", "size": 75, "left": 75}
+    await ws.do("items", items=[wine])
+
+    async def call(name, **data):
+        return await hass.services.async_call(
+            "barmate", name, data, blocking=True, return_response=True
+        )
+
+    fit = await call("pair_food", dish="Hakkebøf med løg")
+    assert fit["bottle"] == "Chianti"
+    (row,) = fit["bottles"]
+    assert (row["open"], row["glass"]) == (75, 15)
+    used = await call("use_bottle", bottle=row["id"], cl=30)
+    assert used["left"] == 45
+    assert await call("put_back", log=used["log"]) == {"done": True}
+    assert await call("put_back", log=used["log"]) == {"done": False}
+    assert entry.runtime_data.bar.data["items"][0]["left"] == 75
+    with pytest.raises(ServiceValidationError):
+        await call("use_bottle", bottle="Ukendt")
+
+
 async def test_other_shopping_list(hass, entry, ws):
     calls = async_mock_service(hass, "todo", "add_item")
     assert (await ws.do("settings", settings={"todo": "todo.indkoeb"}))["success"]
@@ -275,9 +317,10 @@ async def test_food_service(hass, entry, ws):
             DOMAIN, "pair_food", {"dish": "Lasagne"}, blocking=True, return_response=True
         )
 
-    assert await ask() == {"bottle": None, "drinks": []}
+    assert await ask() == {"bottle": None, "drinks": [], "bottles": []}
     await ws.do("items", items=[{"name": "Chianti", "kind": "red_wine", "size": 75, "left": 75}])
-    assert await ask() == {"bottle": "Chianti", "drinks": []}
+    fit = await ask()
+    assert (fit["bottle"], fit["drinks"]) == ("Chianti", [])
 
 
 async def test_scan(hass, hass_ws_client, tmp_path, monkeypatch):

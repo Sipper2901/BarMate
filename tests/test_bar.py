@@ -219,3 +219,93 @@ def test_scan_answers():
     for bad in ("", "data:image/png;base64,AAAA", "data:image/jpeg;base64,AAAA"):
         with pytest.raises(scan.ScanError):
             scan.picture(bad)
+
+
+def test_a_bad_line_changes_nothing():
+    bar = Bar(CATALOG, {"items": [bottle("gin")]})
+    with pytest.raises(BarError):
+        bar.made("gin_tonic", 1, [{"id": "gin", "amt": 5}, {"id": "gin", "amt": "x"}], "nu")
+    assert (bar.data["items"][0]["left"], bar.data["log"]) == (70, [])
+
+
+def test_undo_takes_the_right_drink():
+    bar = Bar(CATALOG, {"items": [bottle("gin"), bottle("vodka")]})
+    bar.made("gin_tonic", 1, [{"id": "gin", "amt": 5}], "nu")
+    mine = bar.data["log"][-1]["id"]
+    bar.made("screwdriver", 1, [{"id": "vodka", "amt": 5}], "nu")
+    bar.undo(mine)
+    assert [i["left"] for i in bar.data["items"]] == [70, 65]
+    with pytest.raises(BarError):
+        bar.undo(mine)
+
+
+def test_broken_log_and_double_ids_from_a_file():
+    log = [{"recipe": "mojito", "used": [{"id": "gin"}]}, {"recipe": 4}, {"recipe": "mojito"}, 7]
+    good = {"id": "ok", "recipe": "mojito", "used": [{"id": "gin", "amt": 5}]}
+    data = {"items": [bottle("gin"), bottle("gin", 10)], "log": [*log, good]}
+    bar = Bar(CATALOG, data)
+    assert len(bar.data["items"]) == 1
+    assert [len(row["used"]) for row in bar.data["log"]] == [0, 1]
+    bar.undo()
+
+
+def test_add_missing_is_all_or_nothing_and_keeps_your_own():
+    bar = Bar(CATALOG, {"items": [bottle("gin", 12)], "ratings": {"mojito": {"stars": 5}}})
+    own = {"id": "own-1", "name": "Min", "ing": [["gin", 5]]}
+    file = {
+        "items": [bottle("gin"), bottle("vodka", id="gin")],
+        "recipes": [own],
+        "wishes": [{"who": "Bo", "text": "rom"}],
+        "ratings": {"mojito": {"stars": 1}, "daiquiri": {"stars": 4}, "own-1": {"stars": 3}},
+    }
+    assert bar.add_missing(file) == 3
+    assert [(i["name"], i["left"]) for i in bar.data["items"]] == [("gin", 12), ("vodka", 70)]
+    assert len({i["id"] for i in bar.data["items"]}) == 2
+    stars = {key: r["stars"] for key, r in bar.data["ratings"].items()}
+    assert stars == {"mojito": 5, "daiquiri": 4, "own-1": 3}
+    assert bar.add_missing(file) == 0
+    many = {"items": [], "wishes": [{"text": f"nr {n}"} for n in range(200)]}
+    before = json.dumps(bar.data)
+    with pytest.raises(BarError):
+        bar.add_missing({**many, "items": [bottle("dark_rum")]})
+    assert json.dumps(bar.data) == before
+
+
+def test_answer_with_braces_before_the_json():
+    text = 'Jeg ser {to flasker}: {"bottles":[{"name":"Aperol","kind":"aperol"}]}'
+    assert scan.parse(CATALOG, text)[0]["kind"] == "aperol"
+
+
+def test_frozen_ice_counts_but_frozen_lime_does_not():
+    rows = [{"name": "isterninger", "frozen": True}, {"name": "lime", "frozen": True}]
+    assert [i["kind"] for i in from_menumate(CATALOG, rows)] == ["ice"]
+
+
+def test_use_a_bottle_and_put_it_back():
+    bar = Bar(CATALOG, {"items": [bottle("red_wine", 105, size=75)]})
+    item = bar.data["items"][0]
+    assert (bar.open_left(item), bar.glass(item)) == (30, 15)
+    used = bar.use_bottle(item["id"], None, "nu")  # resten af den åbne, ikke den nye
+    assert (used["used"], item["left"]) == (30, 75)
+    assert bar.open_left(item) == 75
+    glass = bar.use_bottle("RED_WINE", 15, "nu")
+    assert item["left"] == 60
+    bar.undo(used["log"])
+    assert item["left"] == 90
+    assert bar.use_bottle(item["id"], 500, "nu")["used"] == 90
+    with pytest.raises(BarError, match="empty"):
+        bar.use_bottle(item["id"], None, "nu")
+    with pytest.raises(BarError, match="bottle"):
+        bar.use_bottle("findes ikke", None, "nu")
+    bar.undo(glass["log"])
+    item["keep"] = True
+    with pytest.raises(BarError, match="locked"):
+        bar.use_bottle(item["id"], None, "nu")
+    assert Bar(CATALOG, json.loads(json.dumps(bar.data))).data["log"] == bar.data["log"]
+
+
+def test_bottles_for_dinner_leaves_the_locked_ones():
+    items = [bottle("red_wine", size=75), bottle("white_wine", size=75, keep=True)]
+    bar = Bar(CATALOG, {"items": items})
+    assert [i["id"] for i in bar.bottles_for("Hakkebøf")] == ["red_wine"]
+    assert bar.bottles_for("Laks") == [] and bar.bottles_for("Xyz") == []
