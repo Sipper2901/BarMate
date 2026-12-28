@@ -209,7 +209,11 @@ def test_codes():
             {"name": "Gordon's London Dry", "kind": "gin", "size": 70, "left": 70, "abv": 37.5},
         ),
         (
-            {"product_name": "Coca-Cola", "brands": "Coca-Cola", "quantity": "6 x 330 ml"},
+            {
+                "product_name": "Coca-Cola",
+                "brands": "COCA-COLA SERVICES SA/NV",
+                "quantity": "6 x 330 ml",
+            },
             {"name": "Coca-Cola", "kind": "cola", "size": 33, "left": 33},
         ),
         ({"product_name": "Ukendt", "quantity": "500 g", "nutriments": []}, "other"),

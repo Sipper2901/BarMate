@@ -30,7 +30,8 @@ def parse(catalog: dict[str, Any], product: Any) -> dict[str, Any] | None:
 
     name = text("product_name_da") or text("product_name") or text("product_name_en")
     brand = text("brands").split(",")[0].strip()
-    if brand and brand.lower() not in name.lower():
+    # "COCA-COLA SERVICES SA/NV" skal ikke stå foran "Coca-Cola Original"
+    if brand and brand.lower().split()[0] not in name.lower():
         name = f"{brand} {name}".strip()
     if not name:
         return None
