@@ -1,0 +1,94 @@
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/logo-wide-dark.png"><img src="docs/logo-wide.png" alt="BarMate" width="400"></picture></p>
+
+<p align="center"><b>Make real drinks from the bottles you already have.</b><br>A home bar in Home Assistant with a very honest bartender.</p>
+
+<p align="center">
+<a href="https://github.com/Sipper2901/BarMate/releases/latest"><img alt="Version" src="https://img.shields.io/github/v/release/Sipper2901/BarMate?label=version&color=c23a86"></a>
+<a href="https://github.com/Sipper2901/BarMate/actions/workflows/tests.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/Sipper2901/BarMate/tests.yml?branch=main&label=tests"></a>
+<img alt="Home Assistant 2026.2+" src="https://img.shields.io/badge/Home%20Assistant-2026.2%2B-18bcf2">
+<a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/MIT-ff7a1a"></a>
+</p>
+
+*[Dansk udgave](README.md)*
+
+<img src="docs/img/bar-en.webp" width="100%" alt="The bar with three shelves and the bartender">
+
+> **Status: first version.** Bugs and ideas are welcome under [Issues](https://github.com/Sipper2901/BarMate/issues).
+
+## What it does
+
+🍾 **Three shelves.** Bottles, juice and soda, and fruit and extras. Tap what you want to use and the bartender shows what you can make.
+
+🍹 **78 drinks, alcohol-free ones too.** See what you can make now and what is only one thing short. If a bottle is missing, it suggests something else from the shelf.
+
+🫗 **Step by step.** Amounts in cl, a shake timer and scaling for more glasses. Afterwards what you used comes out of stock, and you can undo it.
+
+🧔 **Mix your own.** Hold a bottle to pour, shake, and serve. The bartender tells you what is missing before you use the good bottles. You can name him yourself.
+
+🎡 **Wheel of fortune.** Let the wheel pick from what you can make, your favourites, the wishes or alcohol-free drinks.
+
+💬 **Wishes.** Write for example *something fresh with gin, not too sweet*. Several people can wish, and the bartender finds one that suits everyone. It works without AI.
+
+📷 **Scan the shelf.** Take a photo of one or more bottles. The AI reads name, size and count, and you approve the list before it is saved.
+
+💰 **What the bar is worth.** Enter prices yourself or let the AI estimate them. Estimates are marked *ca.*, and your own prices are never changed.
+
+🔒 **Do not touch.** Lock the good bottles. They stay on the shelf but are never used in a drink.
+
+🛒 **Buy next.** See which bottle unlocks the most new drinks.
+
+<table><tr><td width="50%"><img src="docs/img/drinks-en.webp" width="100%" alt="Drinks you can make now"></td><td width="50%"><img src="docs/img/trin-en.webp" width="100%" alt="Step by step"></td></tr><tr><td><img src="docs/img/bland-en.webp" width="100%" alt="Mix your own"></td><td><img src="docs/img/hjul-en.webp" width="100%" alt="The wheel"></td></tr></table>
+
+## With MenuMate and RoomMate
+
+BarMate works on its own. If you have the others, they find each other.
+
+**[MenuMate](https://github.com/Sipper2901/MenuMate)**
+
+- Lime, juice, cream and sugar from MenuMate's stock appear on the shelf with a green *MM* and are deducted when you make a drink.
+- What you are missing can go on MenuMate's shopping list.
+- **Optional:** suggest something to drink with today's dish. It is off by default, and it only suggests something you have in stock.
+
+**[RoomMate](https://github.com/Sipper2901/RoomMate)**
+
+- Give the switch *BarMate Bar* an area and place it in the 3D home. Turning it on opens the bar and starts the scene you have chosen.
+
+## Installation
+
+1. Open Marketplace (formerly HACS) in Home Assistant, tap the three dots and choose **Custom repositories**.
+2. Add `https://github.com/Sipper2901/BarMate` as an **Integration**, download BarMate and restart.
+3. Go to **Settings → Devices & services → Add integration** and choose BarMate.
+4. Open **BarMate** in the sidebar and tap **Add** or **Paste a list**.
+
+**Scanning and price estimates** need an AI under *AI Task* in Home Assistant that can read images. Choose it in BarMate's settings. The photo is sent to the AI you choose and is then removed from the media folder.
+
+**Paste a list** with one thing per line:
+
+```
+3 x Aperol 70 cl
+Gordon's Gin 70 cl, 1/2 left
+Orange juice 1 l
+```
+
+## Dashboard and automations
+
+Dashboard card: `type: custom:barmate-card`
+
+| Action | What it does |
+| --- | --- |
+| `barmate.make_drink` | Makes a drink and updates stock |
+| `barmate.spin_wheel` | Picks a random drink you can make now |
+| `barmate.add_wish` | Leaves a wish at the bar |
+| `barmate.get_drinks` | Returns the drinks you can make now |
+| `barmate.pair_food` | Finds a bottle and drinks on the shelf for a dish |
+
+There are also sensors for number of drinks, bottles, running low and value, and the events `barmate_drink_made` and `barmate_wish_added`.
+
+## Good to know
+
+- Wishes, food suggestions and the bartender's taste are fixed rules, not AI. They won't always hit the mark.
+- Everyone in the home can use the bar. Only administrators can change settings or empty it.
+- Everything is stored locally in Home Assistant and is part of your backup.
+- The recipes are in [`catalog.json`](custom_components/barmate/frontend/catalog.json). New ones are welcome.
+
+BarMate is for adults of legal drinking age. Standard drinks are an estimate and must never be used to judge whether you can drive.

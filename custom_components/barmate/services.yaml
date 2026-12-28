@@ -1,0 +1,34 @@
+make_drink:
+  fields:
+    drink:
+      required: true
+      example: Mojito
+      selector:
+        text:
+    servings:
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 24
+          mode: box
+add_wish:
+  fields:
+    wish:
+      required: true
+      example: Noget friskt med gin
+      selector:
+        text:
+    who:
+      example: Anna
+      selector:
+        text:
+spin_wheel:
+get_drinks:
+pair_food:
+  fields:
+    dish:
+      required: true
+      example: Laks med kartofler
+      selector:
+        text:

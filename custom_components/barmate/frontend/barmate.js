@@ -1,0 +1,482 @@
+// BarMates skærm: panelet i sidemenuen og kortet til dashboards.
+import * as L from "./logic.js";
+import * as A from "./art.js";
+import { translator } from "./text.js";
+import { steps, amountText, kindText } from "./steps.js";
+import { CSS } from "./style.js";
+const { esc, icon } = A;
+const VIEWS = ["bar", "drinks", "mix", "wheel", "wishes", "stock"], VIEW_ICON = { bar: "bar", drinks: "drinks", mix: "mix", wheel: "wheel", wishes: "wish", stock: "stock" };
+const ALCOHOL = ["spirit", "liqueur", "wine"], SHELVES = [["bottles", ALCOHOL], ["mixers", ["mixer"]], ["fresh", ["fresh"]]], CAP = 40;
+const CATALOG = new URL("./catalog.json", import.meta.url).href;
+let catalog;
+const loadCatalog = () => (catalog ||= fetch(CATALOG).then((r) => { if (!r.ok) throw new Error("catalog"); return r.json(); }).catch((e) => { catalog = null; throw e; }));
+
+// Forbindelsen til Home Assistant. Prøveudgaven har sin egen med de samme funktioner.
+class HaBackend {
+  constructor(el) { this.el = el; }
+  ws(m) { return this.el.hass.connection.sendMessagePromise(m); }
+  do(action, data = {}) { return this.ws({ type: "barmate/do", action, data }); }
+  photos(get) { return this.ws({ type: "barmate/photo", get }).then((r) => r.photos); }
+  savePhoto(save) { return this.ws({ type: "barmate/photo", save }).then((r) => r.photo); }
+  scan(image) { return this.ws({ type: "barmate/scan", image }).then((r) => r.items); }
+  prices() { return this.ws({ type: "barmate/prices" }).then((r) => r.found); }
+  subscribe(cb) { return this.el.hass.connection.subscribeMessage(cb, { type: "barmate/subscribe" }); }
+  get admin() { return !!this.el.hass?.user?.is_admin; }
+  get language() { return this.el.hass?.locale?.language || this.el.hass?.language || "en"; }
+  get currency() { return this.el.hass?.config?.currency || "DKK"; }
+  // Aftensmaden fra MenuMate
+  get dinner() {
+    const h = this.el.hass, id = Object.keys(h?.entities || {}).find((e) => h.entities[e].platform === "menumate" && h.entities[e].translation_key === "today"), s = id && h.states[id]?.state;
+    return s && !["unavailable", "unknown", "none", "None", ""].includes(s) ? s : "";
+  }
+}
+
+class Base extends HTMLElement {
+  constructor() { super(); this.attachShadow({ mode: "open" }); this.pics = {}; this.asked = new Set(); this.backend = null; }
+  set hass(h) {
+    const first = !this._hass, before = this.backend?.dinner; this._hass = h;
+    if (!this.backend) this.backend = new HaBackend(this);
+    if (first && this.isConnected) this.start(); else if (this.s && (before !== this.backend.dinner || this.lng !== this.t.lang)) this.render();
+  }
+  get hass() { return this._hass; }
+  connectedCallback() { if (this.backend) this.start(); }
+  disconnectedCallback() { this.alive = false; clearTimeout(this.retry); this.unsub?.(); this.unsub = null; this.stopAll?.(); }
+  async start() {
+    if (this.alive) return; this.alive = true;
+    try {
+      this.cat = await loadCatalog();
+      const un = await this.backend.subscribe((s) => { this.s = s; this.wantPhotos(); this.render(); });
+      if (!this.alive) return un(); this.unsub = un;
+    } catch { this.alive = false; if (!this.s) this.waiting(); if (this.isConnected) this.retry = setTimeout(() => this.start(), 4000); }
+  }
+  waiting() {}
+  get lng() { const own = this.s?.bar.settings.language; return (own && own !== "auto" ? own : this.backend?.language || "en").startsWith("da") ? "da" : "en"; }
+  get t() { if (this._t?.lang !== this.lng) this._t = translator(this.lng); return this._t; }
+  get items() { return [...this.s.bar.items, ...this.s.kitchen]; }
+  get recipes() { return [...this.cat.recipes, ...this.s.bar.recipes]; }
+  recipe(id) { return this.recipes.find((r) => r.id === id); }
+  kind(k) { return this.cat.kinds[k][this.t.lang]; }
+  rn = (r) => (this.t.lang === "da" ? r.name : r.en || r.name);
+  nf(n, d = 1) { return n.toLocaleString(this.t.lang === "da" ? "da-DK" : "en-GB", { maximumFractionDigits: d }); }
+  unitText(n) { return n <= 0 ? this.t("units0") : n === 1 ? this.t("units1") : this.t("units", { n: this.nf(n) }); }
+  drinksText(n) { return n === 1 ? this.t("drink1") : this.t("drinkn", { n }); }
+  ready() { if (this._readyFor !== this.s) { this._readyFor = this.s; this._ready = this.recipes.filter((r) => L.plan(this.cat, this.items, r).ok); } return this._ready; }
+  async wantPhotos() {
+    const need = [...this.s.bar.items, ...Object.values(this.s.bar.ratings)].map((x) => x.photo).filter((p) => p && !this.pics[p] && !this.asked.has(p));
+    if (!need.length) return; need.forEach((p) => this.asked.add(p));
+    try { Object.assign(this.pics, await this.backend.photos(need)); this.render(); } catch { need.forEach((p) => this.asked.delete(p)); }
+  }
+  // Kun når det er valgt til, MenuMate er installeret, og noget på hylden passer til dagens ret
+  pairing() {
+    const dish = this.s.bar.settings.pair && this.s.links.menumate ? this.backend.dinner : "", hit = dish && L.pairFood(this.cat, this.items, this.recipes, dish);
+    return hit ? { dish, ...hit } : null;
+  }
+  man(mood) { return A.keeper(mood, this.s?.bar.settings.keeper); }
+  evening() { const h = new Date().getHours(); return h >= 17 || h < 5; }
+}
+
+class BarMatePanel extends Base {
+  constructor() {
+    super();
+    this.u = { view: "bar", sel: [], tab: "ready", tag: "", q: "", sort: "sort_name", mix: [], shake: 0, stir: false, fizz: false, mine: true, mixTab: "bottles", src: "w_ready", base: "", wheel: null, angle: 0, stockTab: "all", wishWho: "", wishText: "" };
+    this.sheet = null;
+    this.shadowRoot.innerHTML = `<style>${CSS}</style><div class="app"><header></header><main></main><nav></nav></div><div class="over" hidden></div><div class="toast" role="status" aria-live="polite"></div>`;
+    this.$ = (q) => this.shadowRoot.querySelector(q);
+    const root = this.shadowRoot;
+    root.addEventListener("click", (e) => this.click(e)); root.addEventListener("submit", (e) => { e.preventDefault(); this.act(e.target.dataset.a, "", e.target); });
+    root.addEventListener("input", (e) => this.input(e)); root.addEventListener("change", (e) => this.change(e));
+    root.addEventListener("pointerdown", (e) => this.press(e)); for (const x of ["pointerup", "pointercancel", "pointerleave"]) root.addEventListener(x, () => this.release(), true);
+    root.addEventListener("contextmenu", (e) => { if (e.target.closest?.("[data-hold]")) e.preventDefault(); });
+    root.addEventListener("keydown", (e) => { if (e.key === "Escape" && this.sheet) this.closeSheet(); });
+    this._lost = () => this.release(); this.main = this.$("main");
+  }
+  connectedCallback() { super.connectedCallback(); window.addEventListener("blur", this._lost); this.waiting(true); }
+  disconnectedCallback() { super.disconnectedCallback(); window.removeEventListener("blur", this._lost); }
+  stopAll() { this.release(); clearInterval(this.clock); clearTimeout(this.spinT); this.spinning = false; this.unlock(); }
+  waiting(first) { if (!this.s) this.main.innerHTML = `<p class="wait">${this.t(first ? "loading" : "lost")}</p>`; }
+
+  // ---- tegning ----
+  render() {
+    if (!this.s) return;
+    if (this.holding || this.spinning) { this.late = true; return; }
+    const { t, u } = this, keep = [...this.shadowRoot.querySelectorAll("[data-keep]")].map((e) => [e.dataset.keep, e.scrollLeft, e.scrollTop]), active = this.shadowRoot.activeElement, focus = active?.id && this.main.contains(active) ? [active.id, active.selectionStart] : null, top = this.main.scrollTop;
+    u.sel = u.sel.filter((id) => this.items.some((i) => i.id === id && i.left > 0));
+    this.$("header").innerHTML = `${this._hass ? `<button class="round menu" data-a="menu" aria-label="Menu">${icon("menu")}</button>` : ""}<div class="sign"><span>${esc(this.s.bar.settings.name)}</span></div><button class="lamp${this.s.open ? " on" : ""}" data-a="open" aria-pressed="${this.s.open}"><i></i><span>${t(this.s.open ? "is_open" : "is_closed")}</span></button><button class="round" data-a="settings" aria-label="${t("settings")}">${icon("gear")}</button>`;
+    this.$("nav").innerHTML = VIEWS.map((v) => `<button data-a="go" data-v="${v}" ${u.view === v ? 'aria-current="page"' : ""}>${icon(VIEW_ICON[v])}<span>${t(v)}</span>${v === "wishes" && this.s.bar.wishes.length ? `<b>${this.s.bar.wishes.length}</b>` : ""}</button>`).join("");
+    this.main.className = `v-${u.view}`; this.main.innerHTML = this[u.view]();
+    for (const [k, x, y] of keep) { const e = this.shadowRoot.querySelector(`main [data-keep="${k}"]`); if (e) { e.scrollLeft = x; e.scrollTop = y; } }
+    if (this.lastView === u.view) this.main.scrollTop = top; this.lastView = u.view;
+    if (focus) { const e = this.shadowRoot.getElementById(focus[0]); if (e) { e.focus({ preventScroll: true }); try { e.setSelectionRange(focus[1], focus[1]); } catch { /* ikke et tekstfelt */ } } }
+    if (this.sheet && !["item", "add", "found", "paste", "settings", "savemix", "guide"].includes(this.sheet.type)) this.drawSheet();
+  }
+  shelfItems(groups, all = false) { return this.items.filter((i) => groups.includes(this.cat.kinds[i.kind].g) && (all || i.left > 0)).sort((a, b) => this.order(a) - this.order(b) || a.name.localeCompare(b.name, this.t.lang)); }
+  order(i) { return (this._ord ||= Object.fromEntries(Object.keys(this.cat.kinds).map((k, n) => [k, n])))[i.kind]; }
+  tile(i, attrs, { sel, sub = "" } = {}) {
+    const n = L.bottles(this.cat, i), k = this.cat.kinds[i.kind], count = k.u === "stk" ? Math.floor(i.left) : n;
+    return `<button class="tile${sel ? " sel" : ""}" ${attrs} aria-pressed="${!!sel}" title="${esc(i.name)}"><span class="art${k.g === "fresh" ? " fruit" : ""}">${A.thing(k, i)}${count > 1 ? `<b class="x">×${count}</b>` : ""}${i.id.startsWith("mm-") ? '<b class="mm">MM</b>' : ""}${i.keep ? `<b class="lock" title="${this.t("keep")}">${icon("lock")}</b>` : ""}</span><span class="nm">${esc(i.name)}</span>${sub}</button>`;
+  }
+  shelf(key, groups, attr, sel = []) {
+    const { t } = this, list = this.shelfItems(groups), add = { bottles: "add_bottle", mixers: "add_mixer", fresh: "add_fresh" }[key];
+    return `<section class="shelf"><div class="row" data-keep="sh-${key}">${list.map((i) => this.tile(i, attr(i), { sel: sel.includes(i.id) })).join("")}<button class="tile plus" data-a="add" data-v="${key}"><span class="art">${icon("plus")}</span><span class="nm">${t(list.length ? "add" : add)}</span></button></div><h2><span>${t(key)}</span>${list.length ? `<em>${key === "bottles" ? list.reduce((n, i) => n + L.bottles(this.cat, i), 0) : list.length}</em>` : ""}</h2></section>`;
+  }
+  uses(r, kind) { return r.ing.some(([k]) => k !== "water" && (k === kind || this.cat.kinds[k].from?.[0] === kind || this.cat.kinds[k].alt?.includes(kind))); }
+  selected() { const kinds = [...new Set(this.u.sel.map((id) => this.items.find((i) => i.id === id)?.kind).filter(Boolean))]; return { kinds, names: this.u.sel.map((id) => this.items.find((i) => i.id === id)?.name), list: this.recipes.filter((r) => kinds.every((k) => this.uses(r, k))) }; }
+  and(list) { return list.length > 1 ? `${list.slice(0, -1).join(", ")} ${this.t.lang === "da" ? "og" : "and"} ${list.at(-1)}` : list[0] || ""; }
+  bar() {
+    const { t, u } = this, ready = this.ready();
+    let say, more = "", mood = "idle";
+    const held = this.items.filter((i) => u.sel.includes(i.id) && i.keep);
+    if (held.length) {
+      say = t("keep_sel", { x: this.and(held.map((i) => esc(i.name))) }); mood = "puzzled"; more = `<div class="acts"><button class="btn ghost" data-a="clearsel">${t("clear_sel")}</button></div>`;
+    } else if (u.sel.length) {
+      const { names, list } = this.selected(), can = list.filter((r) => ready.includes(r)), near = list.filter((r) => L.plan(this.cat, this.items, r).missing.length === 1), x = this.and(names.map(esc));
+      say = can.length ? t("with_sel", { x, n: this.drinksText(can.length) }) : `${t("no_sel", { x })} ${near.length ? t("almost_sel", { n: this.drinksText(near.length) }) : ""}`; mood = can.length ? "happy" : "puzzled";
+      more = `<div class="picks">${(can.length ? can : near).slice(0, 4).map((r) => this.mini(r)).join("")}</div><div class="acts">${can.length + near.length ? `<button class="btn" data-a="seesel" data-v="${can.length ? "ready" : "almost"}">${t("see")}</button>` : ""}<button class="btn ghost" data-a="clearsel">${t("clear_sel")}</button></div>`;
+    } else {
+      const pair = this.pairing();
+      say = `${t(this.evening() ? "hello_night" : "hello_day")} ${ready.length ? (ready.length === 1 ? t("can1") : t("can", { n: ready.length })) : t("can0")}`;
+      if (pair) say += ` ${pair.bottle ? t("dinner_b", { d: esc(pair.dish), x: esc(pair.bottle.name) }) : t("dinner_d", { d: esc(pair.dish), x: esc(this.rn(pair.drinks[0])) })}`;
+      more = ready.length ? `${pair?.drinks.length ? `<div class="picks">${pair.drinks.map((r) => this.mini(r)).join("")}</div>` : ""}<div class="acts"><button class="btn" data-a="tab" data-v="ready">${t("see")}</button><span class="hint">${t("pick_hint")}</span></div>` : `<div class="acts"><button class="btn" data-a="add" data-v="bottles">${t("add_bottle")}</button><button class="btn ghost" data-a="paste">${t("paste")}</button></div>`;
+    }
+    return `<div class="shelves">${SHELVES.map(([k, g]) => this.shelf(k, g, (i) => `data-a="pick" data-v="${esc(i.id)}"`, u.sel)).join("")}</div><aside class="host"><div class="bubble">${this.s.bar.settings.keeper ? `<small class="who">${t("says", { x: esc(this.s.bar.settings.keeper) })}</small>` : ""}<p>${say}</p>${more}</div>${this.man(mood)}</aside>`;
+  }
+  mini(r) { return `<button class="mini" data-a="drink" data-v="${esc(r.id)}">${A.drink(r)}<span>${esc(this.rn(r))}</span></button>`; }
+  units(r) { return L.units(this.cat, r); }
+  card(r, p) {
+    const rate = this.s.bar.ratings[r.id], pic = this.pics[rate?.photo];
+    return `<button class="card${p.ok ? "" : " no"}" data-a="drink" data-v="${esc(r.id)}"><span class="pic">${A.photoOr(pic, A.drink(r))}</span><strong>${esc(this.rn(r))}</strong><small>${p.ok ? this.unitText(this.units(r)) : this.t("missing", { x: esc(this.and(p.missing.slice(0, 3).map((k) => kindText(this.t, this.cat, k)))) + (p.missing.length > 3 ? " …" : "") })}</small>${rate?.stars ? `<span class="stars">${this.stars(rate.stars)}</span>` : ""}</button>`;
+  }
+  stars(n) { return Array.from({ length: 5 }, (_, i) => `<i class="${i < n ? "on" : ""}">${icon("star", true)}</i>`).join(""); }
+  drinks() {
+    const { t, u } = this, all = this.recipes.map((r) => ({ r, p: L.plan(this.cat, this.items, r) })), rated = this.s.bar.ratings, sel = u.sel.length ? this.selected() : null;
+    const tabs = { ready: (x) => x.p.ok, almost: (x) => x.p.missing.length === 1, all: () => true, mine: (x) => x.r.own || rated[x.r.id]?.stars };
+    const q = L.norm(u.q), text = (r) => L.norm([r.name, r.en, ...r.ing.map((i) => (i[0] === "water" ? "" : `${this.cat.kinds[i[0]].da} ${this.cat.kinds[i[0]].en}`))].join(" "));
+    const pool = all.filter((x) => tabs[u.tab](x) && (!sel || sel.list.includes(x.r)) && (!q || text(x.r).includes(q))), tags = ["classic", "fresh", "sour", "sweet", "bitter", "strong", "bubbly", "tropical", "coffee", "dessert", "hot", "shot", "party", "light", "zero"].map((g) => [g, pool.filter((x) => x.r.tags.includes(g)).length]).filter((g) => g[1]);
+    if (u.tag && !tags.some((g) => g[0] === u.tag)) u.tag = "";
+    const list = pool.filter((x) => !u.tag || x.r.tags.includes(u.tag)), by = { sort_name: () => 0, sort_weak: (a, b) => this.units(a.r) - this.units(b.r), sort_strong: (a, b) => this.units(b.r) - this.units(a.r), sort_best: (a, b) => (rated[b.r.id]?.stars || 0) - (rated[a.r.id]?.stars || 0) }[u.sort];
+    list.sort((a, b) => by(a, b) || this.rn(a.r).localeCompare(this.rn(b.r), t.lang));
+    return `<div class="bar2"><div class="seg">${Object.entries(tabs).map(([k, f]) => `<button data-a="tab" data-v="${k}" aria-pressed="${u.tab === k}">${t(k)} <em>${all.filter(f).length}</em></button>`).join("")}</div><label class="find">${icon("search")}<input id="q" type="search" value="${esc(u.q)}" placeholder="${t("search")}" aria-label="${t("search")}" autocomplete="off"></label></div>
+      <div class="chips" data-keep="tags">${sel ? `<button class="chip on" data-a="clearsel">${esc(this.and(sel.names))} ${icon("x")}</button>` : ""}${tags.map(([g, n]) => `<button class="chip" data-a="tag" data-v="${g}" aria-pressed="${u.tag === g}">${t(`t_${g}`)} ${n}</button>`).join("")}<select id="sort" data-c="sort" aria-label="Sort">${["sort_name", "sort_weak", "sort_strong", "sort_best"].map((s) => `<option value="${s}" ${u.sort === s ? "selected" : ""}>${t(s)}</option>`).join("")}</select></div>
+      ${list.length ? `<div class="cards">${list.map((x) => this.card(x.r, x.p)).join("")}</div>` : `<div class="none">${this.man("puzzled")}<p>${t(u.tab === "mine" ? "none_mine" : "none")}</p></div>`}`;
+  }
+  // ---- bland selv ----
+  mixTotal() { return this.u.mix.reduce((s, [k, a]) => s + (this.cat.kinds[k].u === "cl" ? a : this.cat.kinds[k].u === "stk" ? a * (this.cat.kinds[k].cl || 0) : 0), 0); }
+  mix() {
+    const { t, u } = this, [key, groups] = SHELVES.find((s) => s[0] === u.mixTab), kinds = this.cat.kinds, own = this.shelfItems(groups);
+    const list = u.mine ? own.map((i) => ({ kind: i.kind, item: i })).filter((x, i, a) => kinds[x.kind].g !== "fresh" || a.findIndex((y) => y.kind === x.kind) === i) : Object.keys(kinds).filter((k) => k !== "other" && groups.includes(kinds[k].g)).map((k) => ({ kind: k, item: { id: k, name: this.kind(k), kind: k, size: kinds[k].size, left: kinds[k].size } }));
+    return `<div class="mixshelf"><div class="bar2"><div class="seg">${SHELVES.map(([k]) => `<button data-a="mixtab" data-v="${k}" aria-pressed="${key === k}">${t(k)}</button>`).join("")}</div><div class="seg"><button data-a="mine" data-v="1" aria-pressed="${u.mine}">${t("my_bottles")}</button><button data-a="mine" data-v="" aria-pressed="${!u.mine}">${t("everything")}</button></div></div>
+      <div class="grid" data-keep="mix-${key}">${list.length ? list.map((x) => this.tile({ ...x.item }, `data-hold="${x.kind}"`)).join("") : `<p class="none">${t("empty_shelf")}</p>`}</div><p class="hint">${t("pour_hint")}</p></div>
+      <div class="mixer"><div class="glassbox"><div class="stream" hidden></div>${A.shaker(this.mixTotal() / CAP, L.blend(this.cat, u.mix), false)}<output class="total">${this.nf(this.mixTotal())} cl</output></div><div class="mixside"><ul class="inmix">${this.mixRows()}</ul>
+      <div class="acts"><button class="btn alt" data-hold="!shake" id="shakebtn">${this.shakeText()}</button><button class="btn alt" data-a="stir" aria-pressed="${u.stir}">${t(u.stir ? "stirred" : "stir")}</button></div><div class="acts"><button class="btn big" data-a="serve">${t("serve")}</button><button class="btn ghost" data-a="empty">${t("empty")}</button></div></div></div>`;
+  }
+  shakeText() { return this.u.shake ? this.t("shaken", { n: this.nf(this.u.shake, 0) }) : this.t("shake"); }
+  mixAmount([k, a]) { const u = this.cat.kinds[k].u; return u === "cl" ? `${this.nf(a)} cl` : u === "stk" ? amountText(this.t, this.cat, [k, a]) : `${a}×`; }
+  mixRows() {
+    const { t, u } = this;
+    return u.mix.length ? u.mix.map((m, i) => `<li><span class="dot" style="background:${this.cat.kinds[m[0]].col}"></span><span class="nm">${esc(this.kind(m[0]))}</span><button class="round s" data-a="less" data-v="${i}" aria-label="${t("less")} ${esc(this.kind(m[0]))}">${icon("minus")}</button><b>${this.mixAmount(m)}</b><button class="round s" data-a="more" data-v="${i}" aria-label="${t("more")} ${esc(this.kind(m[0]))}">${icon("plus")}</button></li>`).join("") : `<li class="hint">${t("nothing_in")}</li>`;
+  }
+  mixDraw() {
+    const liq = this.$("#liq"), tot = this.mixTotal(); if (!liq) return;
+    liq.setAttribute("y", 176 - 116 * Math.min(1, tot / CAP)); liq.setAttribute("fill", L.blend(this.cat, this.u.mix)); this.$(".total").textContent = `${this.nf(tot)} cl`; this.$(".inmix").innerHTML = this.mixRows();
+  }
+  mixAdd(kind, amount) {
+    const row = this.u.mix.find((m) => m[0] === kind), k = this.cat.kinds[kind], vol = k.u === "cl" ? 1 : k.u === "stk" ? k.cl || 0 : 0;
+    if (amount > 0 && vol && this.mixTotal() >= CAP - 0.01) { this.toast(this.t("full")); this.release(); return false; }
+    const add = vol && amount > 0 ? Math.min(amount, (CAP - this.mixTotal()) / vol) : amount;
+    if (row) row[1] = Math.max(0, L.round(row[1] + add)); else if (add > 0) this.u.mix.push([kind, L.round(add)]);
+    this.u.mix = this.u.mix.filter((m) => m[1] > 0); return true;
+  }
+  step(kind) { const u = this.cat.kinds[kind].u; return u === "-" ? 1 : 0.5; }
+  press(e) {
+    this.skip = false; const b = e.target.closest?.("[data-hold]"); if (!b || e.button > 0 || this.holding) return;
+    const kind = b.dataset.hold;
+    if (kind === "!shake") {
+      if (this.mixTotal() < 1) return this.toast(this.t("nothing_in"));
+      const from = this.u.shake; this.u.fizz ||= this.u.mix.some((m) => this.cat.kinds[m[0]].fizz); this.holding = { kind, b }; this.$(".glassbox .shaker").classList.add("go");
+      const run = (now) => { const h = this.holding; if (!h) return; h.t0 ??= now; this.u.shake = Math.min(30, from + (now - h.t0) / 1000); b.textContent = this.t("shaken", { n: this.nf(Math.floor(this.u.shake), 0) }); h.raf = requestAnimationFrame(run); };
+      this.holding.raf = requestAnimationFrame(run); return;
+    }
+    if (this.cat.kinds[kind].u !== "cl") return; // frugt lægges i med et tryk
+    this.holding = { kind, b, wait: setTimeout(() => {
+      const h = this.holding; if (!h) return; h.pour = true; b.classList.add("pour"); const s = this.$(".stream"); s.hidden = false; s.style.background = this.cat.kinds[kind].col;
+      const run = (now) => { if (this.holding !== h) return; const dt = Math.min(0.1, (now - (h.last ?? now)) / 1000); h.last = now; if (dt && !this.mixAdd(kind, dt * 2.4)) return; this.mixDraw(); h.raf = requestAnimationFrame(run); };
+      h.raf = requestAnimationFrame(run);
+    }, 180) };
+  }
+  release() {
+    const h = this.holding; if (!h) return; this.holding = null; clearTimeout(h.wait); cancelAnimationFrame(h.raf); h.b.classList.remove("pour"); this.shadowRoot.querySelector(".glassbox .shaker")?.classList.remove("go");
+    if (h.kind === "!shake") { this.u.shake = Math.max(this.u.shake < 1 ? 1 : 0, Math.round(this.u.shake)); this.skip = true; this.render(); return; }
+    if (h.pour) { const s = this.$(".stream"); if (s) s.hidden = true; const row = this.u.mix.find((m) => m[0] === h.kind); if (row) row[1] = Math.max(0.5, Math.round(row[1] * 2) / 2); this.skip = true; this.mixDraw(); }
+    if (this.late) { this.late = false; this.render(); }
+  }
+  // ---- hjulet ----
+  wheelPool() {
+    const { u } = this, rated = this.s.bar.ratings, wishes = this.s.bar.wishes;
+    let list = { w_ready: () => this.ready(), w_fav: () => this.recipes.filter((r) => rated[r.id]?.stars >= 4), w_zero: () => this.recipes.filter((r) => r.tags.includes("zero")), w_all: () => this.recipes,
+      w_wish: () => { const ids = new Set(); for (const w of wishes) if (w.recipe) ids.add(w.recipe); else L.suggest(this.cat, this.items, this.recipes, [w.text], 3).forEach((x) => ids.add(x.r.id)); return this.recipes.filter((r) => ids.has(r.id)); } }[u.src]();
+    if (u.base) { const g = { rum: ["white_rum", "dark_rum", "overproof_rum"], whisky: ["bourbon", "scotch", "irish_whiskey"] }[u.base] || [u.base]; list = list.filter((r) => r.ing.some((i) => g.includes(i[0]))); }
+    return list;
+  }
+  fillWheel(fresh) {
+    const u = this.u, pool = this.wheelPool(), key = `${u.src}|${u.base}`;
+    if (!fresh && u.wheel?.key === key && u.wheel.ids.length && u.wheel.ids.every((id) => pool.some((r) => r.id === id))) return;
+    const late = new Set(this.s.bar.log.slice(-3).map((l) => l.recipe)), rest = pool.filter((r) => !late.has(r.id)), src = rest.length >= 4 ? rest : pool, ids = src.map((r) => [Math.random(), r.id]).sort((a, b) => a[0] - b[0]).slice(0, 10).map((x) => x[1]);
+    u.wheel = { key, ids }; u.angle = 0;
+  }
+  wheel() {
+    const { t, u } = this; this.fillWheel(); const list = u.wheel.ids.map((id) => this.recipe(id)).filter(Boolean);
+    return `<div class="wheelbox">${list.length ? A.wheel(list, this.rn, u.angle) : `<div class="none">${this.man("puzzled")}<p>${t("w_none")}</p></div>`}</div><div class="wheelside"><div class="chips wrap">${["w_ready", "w_fav", "w_wish", "w_zero", "w_all"].map((s) => `<button class="chip" data-a="src" data-v="${s}" aria-pressed="${u.src === s}">${t(s)}</button>`).join("")}</div>
+      <label class="pick">${t("w_only")}<select id="base" data-c="base"><option value="">${t("w_any")}</option>${[["gin", this.kind("gin")], ["rum", t.lang === "da" ? "Rom" : "Rum"], ["whisky", "Whisky"], ["vodka", this.kind("vodka")], ["tequila", this.kind("tequila")], ["cognac", this.kind("cognac")], ["aperol", "Aperol"], ["limoncello", "Limoncello"]].map(([k, n]) => `<option value="${k}" ${u.base === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+      <button class="btn big" data-a="spin" ${list.length ? "" : "disabled"}>${t("spin")}</button><button class="btn ghost" data-a="shuffle" ${this.wheelPool().length > 10 ? "" : "hidden"}>${t("shuffle")}</button></div>`;
+  }
+  spin() {
+    const u = this.u, N = u.wheel.ids.length; if (!N || this.spinning) return;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches, i = Math.floor(Math.random() * N), a = 360 / N, off = (Math.random() - 0.5) * a * 0.7, to = u.angle - (u.angle % 360) + 360 * 6 - i * a + off, id = u.wheel.ids[i], disc = this.$("#disc");
+    this.spinning = true; this.$('[data-a="spin"]').disabled = true; disc.style.transition = calm ? "none" : "transform 4.4s cubic-bezier(.12,.72,.1,1)"; disc.getBoundingClientRect(); disc.style.transform = `rotate(${to}deg)`;
+    this.spinT = setTimeout(() => { this.spinning = false; u.angle = to; this.render(); this.openDrink(id, { wheel: true }); }, calm ? 50 : 4600);
+  }
+  // ---- ønsker ----
+  wishes() {
+    const { t, u } = this, W = this.s.bar.wishes, free = W.filter((w) => !w.recipe), all = free.length > 1 ? L.suggest(this.cat, this.items, this.recipes, free.map((w) => w.text), 3).filter((x) => x.s > 0) : [];
+    return `<div class="wishform"><h2>${t("wish_title")}</h2><form data-a="wishadd"><input id="ww" name="who" maxlength="30" value="${esc(u.wishWho)}" placeholder="${t("wish_who")}" aria-label="${t("wish_who")}" autocomplete="off"><input id="wt" name="text" maxlength="140" value="${esc(u.wishText)}" placeholder="${t("wish_text")}" aria-label="${t("wish_title")}" autocomplete="off"><button class="btn">${t("wish_add")}</button></form><div class="chips wrap" aria-label="${t("quick")}">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<button class="chip" data-a="quick" data-v="${n}">${t(`q${n}`)}</button>`).join("")}</div>
+      ${all.length ? `<div class="wish all"><h3>${t("together")}</h3><div class="picks">${all.map((x) => this.mini(x.r)).join("")}</div></div>` : ""}</div>
+      <div class="wishlist">${W.length ? W.map((w) => this.wishCard(w)).join("") : `<div class="none">${this.man("idle")}<p>${t("wish_none")}</p></div>`}</div>`;
+  }
+  wishCard(w) {
+    const { t } = this, r = w.recipe && this.recipe(w.recipe), p = r && L.plan(this.cat, this.items, r), hits = r ? [] : L.suggest(this.cat, this.items, this.recipes, [w.text], 3).filter((x) => x.s > 0);
+    return `<div class="wish"><button class="round s" data-a="wishdel" data-v="${esc(w.id)}" aria-label="${t("del")}">${icon("x")}</button><h3>${esc(w.who || t(r ? "wish_later" : "guest"))}</h3><p>${esc(r ? this.rn(r) : w.text)}</p>${r ? `<div class="picks">${this.mini(r)}</div>${p.ok ? "" : `<p class="hint">${t("missing", { x: esc(this.and(p.missing.map((k) => kindText(t, this.cat, k)))) })}</p><button class="btn ghost" data-a="shop" data-v="${p.missing.join()}">${icon("cart")} ${t("to_list")}</button>`}` : hits.length ? `<div class="picks">${hits.map((x) => this.mini(x.r)).join("")}</div>` : `<p class="hint">${t("wish_nomatch")}</p>`}</div>`;
+  }
+  // ---- lager ----
+  stock() {
+    const { t, u } = this, S = this.s.bar, limit = S.settings.low, low = S.items.filter((i) => L.isLow(this.cat, i, limit)), n = S.items.filter((i) => ALCOHOL.includes(this.cat.kinds[i.kind].g)).reduce((a, i) => a + L.bottles(this.cat, i), 0), value = S.items.reduce((a, i) => a + (i.price ? (i.left / i.size) * i.price : 0), 0), est = S.items.some((i) => i.est && i.left > 0), bare = S.items.filter((i) => i.price == null && i.left > 0 && ALCOHOL.includes(this.cat.kinds[i.kind].g)).length, buy = L.buyNext(this.cat, this.items, this.recipes);
+    const tabs = [["all", null], ["low_only", null], ["spirit", ["spirit"]], ["liqueur", ["liqueur"]], ["wine", ["wine"]], ["mixers", ["mixer"]], ["fresh", ["fresh"]]], shown = tabs.filter(([k, g]) => (g ? this.shelfItems(g, true).length : k === "all" || low.length)); if (!shown.some((x) => x[0] === u.stockTab)) u.stockTab = "all";
+    const rows = (u.stockTab === "all" ? tabs.slice(2) : u.stockTab === "low_only" ? [["low_only", null]] : tabs.filter((x) => x[0] === u.stockTab)).map(([k, g]) => [k, g ? this.shelfItems(g, true) : low]).filter((r) => r[1].length);
+    const money = (v) => { try { return v.toLocaleString(t.lang === "da" ? "da-DK" : "en-GB", { style: "currency", currency: this.backend.currency, maximumFractionDigits: 0 }); } catch { return this.nf(v, 0); } };
+    return `<div class="figs"><div><b>${n}</b><span>${t("k_bottles")}</span></div>${value ? `<div><b>${est ? "ca. " : ""}${money(value)}</b><span>${t("k_value")}</span></div>` : ""}<div><b>${this.ready().length}</b><span>${t("k_ready")}</span></div><div class="${low.length ? "warn" : ""}"><b>${low.length}</b><span>${t("k_low")}</span></div><div class="acts"><button class="btn" data-a="add" data-v="bottles">${icon("plus")} ${t("add")}</button>${bare ? `<button class="btn ghost" data-a="prices">${t(u.pricing ? "finding" : "find_value")} · ${t("no_price", { n: bare })}</button>` : ""}<button class="btn ghost" data-a="paste">${t("paste")}</button></div></div>
+      ${S.items.length + this.s.kitchen.length ? `<div class="chips" data-keep="stock">${shown.map(([k]) => `<button class="chip" data-a="stocktab" data-v="${k}" aria-pressed="${u.stockTab === k}">${t(k)}</button>`).join("")}</div>` : `<div class="none">${this.man("puzzled")}<p>${t("stock_none")}</p></div>`}
+      <div class="stockgrid"><div>${rows.map(([k, list]) => `<section class="shelf open"><div class="row wrap">${list.map((i) => this.tile(i, `data-a="item" data-v="${esc(i.id)}"`, { sub: this.levelText(i, limit) })).join("")}</div><h2><span>${t(k)}</span></h2></section>`).join("")}</div>
+      ${buy.length ? `<aside class="buy"><h2>${t("buy_next")}</h2>${buy.map((b) => `<div class="buyrow">${A.thing(this.cat.kinds[b.kind])}<div><strong>${esc(this.kind(b.kind))}</strong><small>${b.ids.length === 1 ? t("gives1") : t("gives", { n: b.ids.length })}</small><small class="hint">${esc(b.ids.slice(0, 3).map((id) => this.rn(this.recipe(id))).join(", "))}${b.ids.length > 3 ? " …" : ""}</small></div><button class="round" data-a="shop" data-v="${b.kind}" aria-label="${t("to_list")}: ${esc(this.kind(b.kind))}">${icon("cart")}</button></div>`).join("")}</aside>` : ""}</div>`;
+  }
+  levelText(i, limit) {
+    const { t } = this, k = this.cat.kinds[i.kind], low = L.isLow(this.cat, i, limit);
+    const n = L.bottles(this.cat, i), txt = i.left <= 0 ? t("out") : k.u === "cl" && n > 1 ? (ALCOHOL.includes(k.g) ? t("n_bottles", { n }) : t("u_stk", { n: this.nf(n) })) : k.u === "cl" ? (L.level(i) === 1 ? t("unopened") : t("left", { a: this.nf(i.left % i.size || i.size, 0), b: this.nf(i.size, 0) })) : k.u === "stk" ? t("u_stk", { n: this.nf(i.left) }) : t("have");
+    return `<span class="lv${low ? " low" : ""}"${k.u === "cl" ? "" : ' style="visibility:hidden"'}><i style="width:${Math.round(L.level(i) * 100)}%"></i></span><small${low ? ' class="low"' : ""}>${txt}</small>`;
+  }
+
+  // ---- ark ovenpå ----
+  open(sheet) { if (!this.sheet) this.from = this.shadowRoot.activeElement; this.sheet = sheet; this.drawSheet(true); }
+  closeSheet() { clearInterval(this.clock); this.unlock(); this.sheet = null; const o = this.$(".over"); o.hidden = true; o.innerHTML = ""; this.from?.isConnected && this.from.focus({ preventScroll: true }); this.render(); }
+  drawSheet(first) {
+    const o = this.$(".over"), s = this.sheet, y = o.querySelector(".sheet")?.scrollTop || 0; if (!s) return;
+    const body = this[`s_${s.type}`](s); if (body == null) return this.closeSheet();
+    o.hidden = false; o.innerHTML = `<div class="sheet ${s.type}" role="dialog" aria-modal="true" tabindex="-1"><button class="round x" data-a="close" aria-label="${this.t("close")}">${icon("x")}</button>${body}</div>`;
+    const sh = o.firstElementChild; if (first) sh.focus({ preventScroll: true }); else sh.scrollTop = y;
+  }
+  openDrink(id, extra = {}) { const prefer = {}, r = this.recipe(id); if (!r) return; for (const s of this.u.sel) { const i = this.items.find((x) => x.id === s); if (i) for (const [k] of r.ing) if (k === i.kind || this.cat.kinds[k]?.alt?.includes(i.kind)) prefer[k] ??= i.id; } this.open({ type: "drink", id, n: 1, prefer, ...extra }); }
+  foodLine(x) { const f = L.goodWith(this.cat, x); return f ? `<p class="tags">${this.t("good", { x: this.t(`f_${f}`) })}</p>` : ""; }
+  s_drink(s) {
+    const { t } = this, r = this.recipe(s.id); if (!r) return null;
+    const p = L.plan(this.cat, this.items, r, s.n, s.prefer), rate = this.s.bar.ratings[r.id], pic = this.pics[rate?.photo], u = L.units(this.cat, r, p.lines, this.items);
+    return `${s.wheel ? `<p class="spoke">${t("w_result")}</p>` : ""}<div class="dhead"><div class="pic">${A.photoOr(pic, A.drink(r))}</div><div><h2>${esc(this.rn(r))}</h2><p title="${t("units_note")}">${this.unitText(u)}</p><p class="tags">${r.tags.filter((g) => t.has(`t_${g}`) && g !== "zero").map((g) => t(`t_${g}`)).join(" · ")}</p>${this.foodLine({ tags: r.tags })}${rate?.stars ? `<span class="stars">${this.stars(rate.stars)}</span>` : ""}${rate?.note ? `<p class="hint">${esc(rate.note)}</p>` : ""}</div></div>
+      <ul class="ings">${p.lines.map(({ ing, via, items }) => { const k = via || ing[0], held = !via && this.items.find((i) => i.keep && i.kind === ing[0]), it = items?.length && this.items.find((i) => i.id === items[0]), miss = p.missing.includes(ing[0]) && !via, same = !via || via === ing[0] ? [] : [t("swap", { a: kindText(t, this.cat, ing[0]), b: this.kind(via) })], choice = it && this.cat.kinds[ing[0]].u === "cl" ? this.items.filter((i) => (i.kind === ing[0] || this.cat.kinds[ing[0]].alt?.includes(i.kind)) && this.cat.kinds[i.kind].u === "cl" && !i.keep && i.left >= ing[1] * s.n) : [];
+        return `<li class="${miss ? "miss" : ""}">${ing[0] === "water" ? '<span class="thing"></span>' : A.thing(this.cat.kinds[k], it || {})}<span><b>${amountText(t, this.cat, ing, s.n)} ${esc(ing[0] === "water" ? t("hot_water") : kindText(t, this.cat, ing[0]))}</b>${choice.length > 1 ? `<select data-c="prefer" data-k="${ing[0]}" aria-label="${esc(this.kind(ing[0]))}">${choice.map((c) => `<option value="${esc(c.id)}" ${c.id === it.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>` : `<small>${held ? esc(t("keep_miss", { x: held.name })) : miss ? t("missing", { x: "" }).trim() : same.length ? esc(same[0]) : it ? esc(it.name) : ing[2] === "opt" ? t("optional") : ing[2] === "gar" ? t("garnish") : ""}</small>`}</span></li>`; }).join("")}</ul>
+      <div class="count"><span>${t("servings")}</span><button class="round s" data-a="fewer" aria-label="${t("less")}">${icon("minus")}</button><b>${s.n}</b><button class="round s" data-a="extra" aria-label="${t("more")}">${icon("plus")}</button></div>
+      <div class="acts end">${p.ok ? `<button class="btn big" data-a="guide">${t("make")}</button>` : `<button class="btn big" data-a="shop" data-v="${p.missing.join()}">${icon("cart")} ${t("to_list")}</button><button class="btn ghost" data-a="guide">${t("make_anyway")}</button>`}${s.wheel ? `<button class="btn alt" data-a="respin">${t("spin")}</button>` : ""}<button class="btn ghost" data-a="want">${t("want")}</button>${r.own ? `<button class="btn ghost" data-a="recdel">${icon("trash")} ${t("del")}</button>` : ""}</div>`;
+  }
+  s_guide(s) {
+    const { t } = this, r = this.recipe(s.id); if (!r) return null;
+    if (s.at >= s.steps.length) return this.finishView(s, r);
+    const x = s.steps[s.at], fill = (s.at + 1) / s.steps.length;
+    return `<div class="prog"><i style="width:${fill * 100}%"></i></div><p class="hint">${esc(this.rn(r))} · ${t("step", { a: s.at + 1, b: s.steps.length })}</p><div class="stepart">${x.shaker ? this.man("shake") : x.glass ? A.drink(r, x.last ? 0.84 : Math.max(0.05, s.at / s.steps.length) * 0.8) : x.kind && x.kind !== "water" ? A.thing(this.cat.kinds[x.kind], x.item || {}) : A.drink(r, 0.5)}</div><h2 class="say">${esc(x.text)}</h2>${x.bottle ? `<p class="from">${esc(x.bottle)}</p>` : ""}${x.note ? `<p class="hint">${esc(x.note)}</p>` : ""}
+      ${x.timer ? `<button class="btn alt clock" data-a="timer">${s.left == null ? `${t("timer")} · ${x.timer} s` : s.left > 0 ? `${s.left}` : t("again")}</button>` : ""}<div class="acts end"><button class="btn ghost" data-a="prev" ${s.at ? "" : "disabled"}>${t("back")}</button><button class="btn big" data-a="nextstep">${t(x.last ? "skol" : "next")}</button></div>`;
+  }
+  finishView(s, r) {
+    const { t } = this, pic = s.photo || this.pics[this.s.bar.ratings[r.id]?.photo];
+    return `<div class="dhead"><div class="pic">${A.photoOr(pic, A.drink(r))}</div><div><h2>${t("skol")} ${esc(this.rn(r))}</h2><p>${t("how_was")}</p><div class="rate">${[1, 2, 3, 4, 5].map((n) => `<button data-a="star" data-v="${n}" aria-label="${n}" aria-pressed="${n <= s.stars}">${icon("star", true)}</button>`).join("")}</div></div></div><div class="acts">${this.fileBtn("dphoto", t(pic ? "new_photo" : "add_photo"))}</div>${s.used.length ? `<label class="check"><input type="checkbox" data-c="take" ${s.take ? "checked" : ""}> ${t("take_stock")}</label>` : ""}<div class="acts end"><button class="btn big" data-a="finish">${t("finish")}</button></div>`;
+  }
+  fileBtn(c, label) { return `<label class="btn ghost">${icon("camera")} ${label}<input type="file" accept="image/*" data-c="${c}" class="file"></label>`; }
+  s_result(s) {
+    const { t } = this, x = s.x, hit = x.match && this.recipe(x.match), near = x.near && this.recipe(x.near), name = hit ? esc(this.rn(hit)) : "";
+    return `<div class="reaction">${this.man(x.mood)}<div><span class="stars">${this.stars(x.stars)}</span><h2>${t(`s_${x.say}`, { x: name, y: x.loose?.length ? esc(this.and(x.loose.map((k) => kindText(t, this.cat, k)))) : "" })}</h2>${near ? `<p>${t("looks_like", { x: esc(this.rn(near)) })}</p>` : ""}${x.total ? `<p class="hint">${this.nf(x.total)} cl · ${this.unitText(x.units)}</p>` : ""}</div></div>
+      <div class="acts end">${hit ? `<button class="btn big" data-a="drink" data-v="${esc(hit.id)}">${t("make_real")}</button>` : x.stars >= 2 ? `<button class="btn big" data-a="savemix">${t("save_mix")}</button>` : ""}<button class="btn ${hit || x.stars >= 2 ? "alt" : "big"}" data-a="close">${t("try_again")}</button>${near ? `<button class="btn ghost" data-a="drink" data-v="${esc(near.id)}">${t("see_recipe")}: ${esc(this.rn(near))}</button>` : ""}<button class="btn ghost" data-a="pourout">${t("pour_out")}</button></div>`;
+  }
+  s_savemix() { const { t, u } = this; return `<h2>${t("mix_name")}</h2><div class="dhead"><div class="pic">${A.drink(L.mixRecipe(this.cat, u.mix, u, "x", ""))}</div><form data-a="mixsave" class="form"><input id="mixname" name="name" maxlength="60" required autocomplete="off" aria-label="${t("name")}"><button class="btn big">${t("save")}</button></form></div>`; }
+  kindOptions(sel) { const { t } = this; return ["spirit", "liqueur", "wine", "mixer", "fresh"].map((g) => `<optgroup label="${t({ mixer: "mixers" }[g] || g)}">${Object.entries(this.cat.kinds).filter(([, k]) => k.g === g).map(([k]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${esc(this.kind(k))}</option>`).join("")}</optgroup>`).join(""); }
+  s_item(s) {
+    const { t } = this, i = s.item, k = this.cat.kinds[i.kind], pic = s.photo || this.pics[i.photo];
+    if (i.id?.startsWith("mm-")) return `<div class="dhead"><div class="pic">${A.thing(k, i)}</div><div><h2>${esc(i.text || i.name)}</h2><p>${t("mm_item")}</p></div></div>${this.backend.admin ? `<div class="acts end"><button class="btn ghost" data-a="mmhide" data-v="${esc(i.id)}">${t("mm_hide")}</button></div>` : ""}`;
+    return `<h2>${t(i.id ? "stock" : "new_item")}</h2><form data-a="itemsave" class="form item"><div class="pic">${A.photoOr(pic, A.thing(k, { ...i, left: s.lvl * i.size }))}</div><div class="fields">${L.goodWith(this.cat, { kind: i.kind }) ? `<div class="wide">${this.foodLine({ kind: i.kind })}</div>` : ""}<label class="wide">${t("name")}<input id="in" name="name" maxlength="80" value="${esc(i.name || "")}" required autocomplete="off"></label><label class="wide">${t("kind")}<select id="ik" name="kind" data-c="kind">${this.kindOptions(i.kind)}</select></label>
+      ${k.u === "cl" ? `<label>${t("size")}<input id="is" name="size" inputmode="decimal" value="${this.plain(i.size)}"></label><label>${t("count")}<input id="ic" name="count" inputmode="numeric" value="${s.count}"></label><label class="wide">${t("open")} <output id="lvo">${Math.round(s.lvl * 100)} %</output><input id="il" name="lvl" type="range" min="0" max="100" step="5" value="${Math.round(s.lvl * 100)}"></label><label>${t("price")}${i.est ? ` (${t("est")})` : ""}<input id="ip" name="price" inputmode="decimal" value="${i.price != null ? this.plain(i.price) : ""}"></label>${k.abv ? `<label>${t("abv")}<input id="ia" name="abv" inputmode="decimal" value="${this.plain(i.abv ?? k.abv)}"></label>` : ""}` : k.u === "stk" ? `<label>${t("amount")}<input id="ic" name="count" inputmode="decimal" value="${this.plain(i.left)}"></label>` : `<label class="check wide"><input type="checkbox" name="there" ${i.left > 0 ? "checked" : ""}> ${t("is_there")}</label>`}${k.u === "cl" ? `<label class="check wide"><input type="checkbox" name="keep" ${i.keep ? "checked" : ""}><span>${t("keep")}<small class="hint">${t("keep_hint")}</small></span></label>` : ""}</div>
+      <div class="acts end"><button class="btn big">${t("save")}</button>${this.fileBtn("iphoto", t(pic ? "new_photo" : "add_photo"))}${i.id ? `<button type="button" class="btn ghost" data-a="itemdel">${icon("trash")} ${t(s.sure ? "del_sure" : "del")}</button>` : ""}</div></form>`;
+  }
+  canScan() { return this.backend.ownAi || (this.s.links.ai.length > 0 && !!this.s.bar.settings.ai); }
+  plain(n) { return String(n).replace(".", this.t.lang === "da" ? "," : "."); }
+  s_add(s) {
+    const { t } = this;
+    if (s.shelf === "bottles") return `<h2>${t("add_bottle")}</h2><div class="scanbox">${this.fileBtn("scan", t(s.busy ? "scanning" : "scan"))}<p class="hint">${t("scan_hint")}</p></div><form data-a="addname" class="form"><label class="wide">${t("name")}<input id="an" name="name" maxlength="80" placeholder="Tanqueray, Aperol, Baileys…" autocomplete="off" required></label><button class="btn big">${t("next")}</button></form><div class="acts end"><button class="btn ghost" data-a="paste">${t("paste")}</button></div>`;
+    const g = s.shelf === "mixers" ? "mixer" : "fresh", mine = this.s.bar.items;
+    return `<h2>${t(s.shelf === "mixers" ? "add_mixer" : "add_fresh")}</h2><p class="hint">${t("tick")}</p><div class="ticks">${Object.entries(this.cat.kinds).filter(([, k]) => k.g === g).map(([key, k]) => { const have = mine.filter((i) => i.kind === key && i.left > 0), n = have.reduce((a, i) => a + i.left, 0); return `<div class="tickw"><button class="tile${have.length ? " sel" : ""}" data-a="tick" data-v="${key}" aria-pressed="${!!have.length}"><span class="art">${A.thing(k)}</span><span class="nm">${esc(this.kind(key))}</span></button>${k.u === "stk" && n ? `<span class="count"><button class="round s" data-a="one" data-v="${key}:-1" aria-label="${t("less")}">${icon("minus")}</button><b>${this.nf(n)}</b><button class="round s" data-a="one" data-v="${key}:1" aria-label="${t("more")}">${icon("plus")}</button></span>` : ""}</div>`; }).join("")}</div><div class="acts end"><button class="btn big" data-a="close">${t("done")}</button></div>`;
+  }
+  s_found(s) {
+    const { t } = this;
+    return `<h2>${t("found", { n: s.list.length })}</h2><p class="hint">${t("found_hint")}</p><ul class="found">${s.list.map((x, n) => `<li><label class="check"><input type="checkbox" data-c="found" data-n="${n}" ${x.on ? "checked" : ""}>${A.thing(this.cat.kinds[x.kind], x)}<span><b>${esc(x.name)}</b><small>${[esc(this.kind(x.kind)), `${this.nf(x.size)} cl`, L.bottles(this.cat, x) > 1 && t("n_bottles", { n: L.bottles(this.cat, x) }), x.price && `ca. ${this.nf(x.price)} ${esc(this.backend.currency)}`].filter(Boolean).join(" · ")}</small>${x.known ? `<small class="low">${t("known")}</small>` : ""}</span></label></li>`).join("")}</ul><div class="acts end"><button class="btn big" data-a="foundsave" ${s.list.some((x) => x.on) ? "" : "disabled"}>${t("paste_go", { n: s.list.filter((x) => x.on).length })}</button></div>`;
+  }
+  s_paste(s) { const { t } = this; return `<h2>${t("paste")}</h2><p class="hint">${t("paste_hint")}</p><form data-a="pastego" class="form"><textarea id="pt" name="text" rows="9" placeholder="${esc(t("paste_ex"))}" aria-label="${t("paste")}">${esc(s.text || "")}</textarea><p id="pw" class="hint"></p><button class="btn big" id="pb" disabled>${t("paste_go", { n: 0 })}</button></form>`; }
+  s_settings(s) {
+    const { t } = this, S = this.s.bar.settings, K = this.s.links, admin = this.backend.admin, dis = admin ? "" : "disabled", opt = (list, sel, none = "none") => `<option value="">${t("no_choice")}</option>${list.map((e) => `<option value="${esc(e.id)}" ${e.id === sel ? "selected" : ""}>${esc(e.name)}</option>`).join("")}`;
+    return `<h2>${t("settings")}</h2>${admin ? "" : `<p class="hint">${t("admin_only")}</p>`}<form data-a="setsave" class="form"><div class="fields"><label>${t("bar_name")}<input id="sn" name="name" maxlength="24" value="${esc(S.name)}" ${dis}></label><label>${t("keeper")}<input id="sk" name="keeper" maxlength="14" value="${esc(S.keeper || "")}" placeholder="${t("keeper_ex")}" autocomplete="off" ${dis}></label><label>${t("language")}<select id="sl" name="language" ${dis}>${[["auto", t("auto")], ["da", "Dansk"], ["en", "English"]].map(([k, n]) => `<option value="${k}" ${S.language === k ? "selected" : ""}>${n}</option>`).join("")}</select></label><label>${t("low_at")}<select id="so" name="low" ${dis}>${[...new Set([10, 25, 33, 50, S.low])].sort((a, b) => a - b).map((n) => `<option value="${n}" ${S.low === n ? "selected" : ""}>${n} %</option>`).join("")}</select></label><label>${t("todo")}<select id="st" name="todo" ${dis}>${opt(K.todo, S.todo)}</select></label><label>${t("scene")}<select id="ss" name="scene" ${dis}>${opt(K.scene, S.scene)}</select></label><label>${t("ai")}<select id="sa" name="ai" ${dis}>${opt(K.ai, S.ai)}</select></label><label class="check wide"><input type="checkbox" name="menumate" ${S.menumate ? "checked" : ""} ${dis}> ${t("mm_on")}</label>${K.menumate ? `<label class="check wide"><input type="checkbox" name="pair" ${S.pair ? "checked" : ""} ${dis}><span>${t("pair_on")}<small class="hint">${t("pair_hint")}</small></span></label>` : `<p class="hint wide">${t("mm_off")}</p>`}${S.exclude.length ? `<label class="check wide"><input type="checkbox" name="unhide" ${dis}> ${t("hidden", { n: S.exclude.length })}</label>` : ""}</div><button class="btn big" ${dis}>${t("save")}</button></form>
+      <h3>${t("backup")}</h3><div class="form"><textarea id="bk" rows="3" placeholder="${t("backup_hint")}" aria-label="${t("backup")}"></textarea><div class="acts"><button class="btn ghost" data-a="copy">${t("backup_copy")}</button><button class="btn ghost" data-a="load" ${dis}>${t(s.sure === "load" ? "backup_sure" : "backup_load")}</button><button class="btn ghost" data-a="wipe" ${dis}>${t(s.sure === "wipe" ? "clear_sure" : "clear")}</button></div></div>`;
+  }
+
+  // ---- handlinger ----
+  toast(text, undo) { const e = this.$(".toast"); e.innerHTML = `<span>${esc(text)}</span>${undo ? `<button data-a="undo">${icon("undo")} ${this.t("undo")}</button>` : ""}`; e.classList.add("on"); clearTimeout(this.tt); this.tt = setTimeout(() => e.classList.remove("on"), undo ? 8000 : 3200); }
+  fail(e) { const k = `e_${{ admin: "admin", unauthorized: "admin" }[e?.code] || e?.message || "other"}`; this.toast(this.t(this.t.has(k) ? k : "e_other")); }
+  async send(action, data) { try { return (await this.backend.do(action, data)) || {}; } catch (e) { this.fail(e); return null; } }
+  click(e) { const b = e.target.closest?.("[data-a]"), hold = e.target.closest?.("[data-hold]"); if (hold && !b) return this.tap(hold, e); if (e.target.classList?.contains("over")) return this.sheet?.type === "guide" ? null : this.closeSheet(); if (!b || b.tagName === "FORM" || b.disabled) return; this.act(b.dataset.a, b.dataset.v, b); }
+  tap(b, e) {
+    if (this.skip) { this.skip = false; return; } const kind = b.dataset.hold;
+    if (kind === "!shake") { if (e.detail === 0 && this.mixTotal() >= 1) { this.u.fizz ||= this.u.mix.some((m) => this.cat.kinds[m[0]].fizz); this.u.shake = 4; this.render(); } return; } // tastaturet
+    if (this.mixAdd(kind, this.step(kind))) this.mixDraw();
+  }
+  async act(a, v, el) {
+    const { u, t } = this, s = this.sheet, form = el?.tagName === "FORM" ? new FormData(el) : null, num = (x) => { const n = parseFloat(String(x ?? "").replace(",", ".")); return Number.isFinite(n) ? n : null; };
+    switch (a) {
+      case "menu": return this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true }));
+      case "go": if (this.spinning) return; u.view = v; this.main.scrollTop = 0; return this.render();
+      case "open": return this.send("open", { open: !this.s.open });
+      case "settings": return this.open({ type: "settings" });
+      case "close": return this.closeSheet();
+      case "pick": u.sel = u.sel.includes(v) ? u.sel.filter((x) => x !== v) : [...u.sel, v]; return this.render();
+      case "clearsel": u.sel = []; return this.render();
+      case "seesel": u.view = "drinks"; u.tab = v; u.tag = u.q = ""; return this.render();
+      case "tab": u.view = "drinks"; u.tab = v; return this.render();
+      case "tag": u.tag = u.tag === v ? "" : v; return this.render();
+      case "drink": return this.openDrink(v);
+      case "fewer": s.n = Math.max(1, s.n - 1); return this.drawSheet();
+      case "extra": s.n = Math.min(24, s.n + 1); return this.drawSheet();
+      case "guide": return this.startGuide(s);
+      case "nextstep": clearInterval(this.clock); s.left = null; s.at++; return this.drawSheet(true);
+      case "prev": clearInterval(this.clock); s.left = null; s.at = Math.max(0, s.at - 1); return this.drawSheet(true);
+      case "timer": return this.startClock(s);
+      case "star": s.stars = +v; return this.drawSheet();
+      case "finish": return this.finish(s);
+      case "undo": this.$(".toast").classList.remove("on"); if (await this.send("undo")) this.toast(t("undone")); return;
+      case "want": { const r = this.recipe(s.id); if (await this.send("wish", { wish: { text: r.name.slice(0, 140), who: "", recipe: r.id } })) this.toast(t("wanted")); return; }
+      case "recdel": if (!s.sure) { s.sure = true; return this.toast(t("del_sure")); } this.closeSheet(); if (await this.send("remove", { what: "recipes", id: s.id })) this.toast(t("deleted")); return;
+      case "shop": { if (!this.s.links.shopping) return this.toast(t("no_list")); if (await this.send("shop", { items: v.split(",").map((k) => this.kind(k)) })) this.toast(t("on_list")); return; }
+      case "mixtab": u.mixTab = v; return this.render();
+      case "mine": u.mine = !!v; return this.render();
+      case "less": case "more": { const m = u.mix[+v]; if (m) { this.mixAdd(m[0], this.step(m[0]) * (a === "more" ? 1 : -1)); this.mixDraw(); } return; }
+      case "stir": if (this.mixTotal() < 1) return this.toast(t("nothing_in")); u.stir = !u.stir; return this.render();
+      case "empty": case "pourout": u.mix = []; u.shake = 0; u.stir = u.fizz = false; return s ? this.closeSheet() : this.render();
+      case "serve": return this.open({ type: "result", x: L.taste(this.cat, this.recipes, u.mix, { shake: u.shake, stir: u.stir, fizz: u.fizz }) });
+      case "savemix": this.open({ type: "savemix" }); return this.shadowRoot.getElementById("mixname").focus();
+      case "mixsave": { const { id: _, ...r } = L.mixRecipe(this.cat, u.mix, u, "", form.get("name").trim()); if (!r.ing.length) return; const ok = await this.send("recipe", { recipe: r }); if (!ok) return; u.mix = []; u.shake = 0; u.stir = u.fizz = false; this.toast(t("saved_mix")); u.view = "drinks"; u.tab = "mine"; this.closeSheet(); return this.openDrink(ok.id); }
+      case "src": u.src = v; return this.render();
+      case "spin": return this.spin();
+      case "respin": this.closeSheet(); return this.spin();
+      case "shuffle": this.fillWheel(true); return this.render();
+      case "quick": u.wishText = t(`q${v}`); this.render(); return this.shadowRoot.getElementById("wt").focus();
+      case "wishadd": { const text = form.get("text").trim(); if (!text) return this.toast(t("e_name")); const ok = await this.send("wish", { wish: { who: form.get("who").trim(), text } }); if (ok) { u.wishText = u.wishWho = ""; const w = this.shadowRoot.getElementById("wt"), n = this.shadowRoot.getElementById("ww"); if (w) w.value = ""; if (n) n.value = ""; } return; }
+      case "wishdel": return this.send("remove", { what: "wishes", id: v });
+      case "stocktab": u.stockTab = v; return this.render();
+      case "add": return this.open({ type: "add", shelf: v });
+      case "paste": this.open({ type: "paste" }); return this.shadowRoot.getElementById("pt").focus();
+      case "addname": { const i = L.parseLine(this.cat, form.get("name")) || { name: form.get("name").trim(), kind: "other", size: 70, left: 70 }; return this.editItem(i); }
+      case "item": { const i = this.items.find((x) => x.id === v); return i && this.editItem({ ...i }); }
+      case "itemsave": return this.saveItem(s, form, num);
+      case "itemdel": if (!s.sure) { this.readItem(s); s.sure = true; return this.drawSheet(); } if (await this.send("remove", { what: "items", id: s.item.id })) { this.closeSheet(); this.toast(t("deleted")); } return;
+      case "mmhide": if (await this.send("settings", { settings: { exclude: [...this.s.bar.settings.exclude, v] } })) this.closeSheet(); return;
+      case "foundsave": { const items = s.list.filter((x) => x.on).map(({ on, known, ...x }) => x); if (await this.send("items", { items })) { this.closeSheet(); this.toast(t("added", { n: items.length })); } return; }
+      case "prices": { if (u.pricing) return; if (!this.canScan()) return this.toast(t("e_no_ai")); u.pricing = true; this.render(); try { const n = await this.backend.prices(); this.toast(n ? t("priced", { n }) : t("priced0")); } catch (e) { this.fail(e); } u.pricing = false; return this.render(); }
+      case "tick": return this.tick(v);
+      case "one": { const [k, d] = v.split(":"), i = this.s.bar.items.find((x) => x.kind === k && x.left > 0); if (i) { await this.send("items", { items: [{ ...i, left: Math.max(0, i.left + +d) }] }); this.drawSheet(); } return; }
+      case "pastego": { const old = this.s.bar.items, list = this.pasted(form.get("text")).map((x) => { const i = old.find((o) => o.kind === x.kind && o.size === x.size && L.norm(o.name) === L.norm(x.name)); return i ? { ...i, ...x, id: i.id, left: L.round(i.left + x.left) } : x; }); if (!list.length) return; if (await this.send("items", { items: list })) { this.closeSheet(); this.toast(t("added", { n: list.length })); } return; }
+      case "setsave": { const g = (k) => form.get(k); const settings = { name: g("name"), keeper: g("keeper"), language: g("language"), low: +g("low"), todo: g("todo"), scene: g("scene"), ai: g("ai"), menumate: !!g("menumate"), ...(this.s.links.menumate ? { pair: !!g("pair") } : {}), ...(g("unhide") ? { exclude: [] } : {}) }; if (await this.send("settings", { settings })) { this.closeSheet(); this.toast(t("saved")); } return; }
+      case "copy": { const text = JSON.stringify(this.s.bar), box = this.shadowRoot.getElementById("bk"); box.value = text; box.select(); try { await navigator.clipboard.writeText(text); this.toast(t("copied")); } catch { document.execCommand?.("copy"); } return; }
+      case "load": { const box = this.shadowRoot.getElementById("bk"); let bar; try { bar = JSON.parse(box.value); } catch { return this.toast(t("e_backup")); } if (s.sure !== "load") { s.sure = "load"; el.textContent = t("backup_sure"); return; } if (await this.send("restore", { bar })) { this.closeSheet(); this.toast(t("saved")); } return; }
+      case "wipe": if (s.sure !== "wipe") { s.sure = "wipe"; el.textContent = t("clear_sure"); return; } if (await this.send("clear")) this.closeSheet(); return;
+    }
+  }
+  startGuide(d) {
+    const r = this.recipe(d.id), p = L.plan(this.cat, this.items, r, d.n, d.prefer), find = (id) => this.items.find((i) => i.id === id);
+    const list = steps(this.t, this.cat, r, p.lines, (x) => { const i = x.line?.items?.length && find(x.line.items[0]); return i && L.norm(i.name) !== L.norm(this.kind(i.kind)) ? i.name : ""; }, d.n);
+    this.lock(); this.open({ type: "guide", id: d.id, n: d.n, at: 0, steps: list, used: p.used, take: true, stars: this.s.bar.ratings[r.id]?.stars || 0, left: null });
+  }
+  async lock() { try { this.wake = await navigator.wakeLock?.request("screen"); } catch { /* skærmen må gerne slukke */ } }
+  unlock() { this.wake?.release?.().catch(() => {}); this.wake = null; }
+  startClock(s) { clearInterval(this.clock); s.left = s.steps[s.at].timer; const end = Date.now() + s.left * 1000; this.drawSheet(); this.clock = setInterval(() => { s.left = Math.max(0, Math.ceil((end - Date.now()) / 1000)); const b = this.$(".clock"); if (b) b.textContent = s.left || this.t("again"); if (!s.left) { clearInterval(this.clock); navigator.vibrate?.([120, 60, 120]); } }, 200); }
+  async finish(s) {
+    if (s.busy) return; s.busy = true; const { t } = this, old = this.s.bar.ratings[s.id] || {}, take = s.take && s.used.length;
+    try {
+      const photo = s.photo ? await this.backend.savePhoto(s.photo) : old.photo; if (s.photo) this.pics[photo] = s.photo;
+      if (s.stars || photo) await this.backend.do("rate", { recipe: s.id, rating: { ...old, stars: s.stars, ...(photo ? { photo } : {}) } });
+      const r = await this.backend.do("make", { recipe: s.id, servings: s.n, used: take ? s.used : [] });
+      this.u.sel = []; this.closeSheet(); this.toast(t(r?.kitchen_failed ? "mm_failed" : take ? "made" : "made_plain"), take && !s.used.some((x) => x.id.startsWith("mm-")));
+    } catch (e) { s.busy = false; this.fail(e); }
+  }
+  editItem(item) { const cl = this.cat.kinds[item.kind].u === "cl"; this.open({ type: "item", item, lvl: cl ? L.level(item) : 1, count: cl ? L.bottles(this.cat, item) : item.left }); }
+  readItem(s) {
+    const f = new FormData(this.shadowRoot.querySelector("form.item")), num = (x) => { const n = parseFloat(String(x ?? "").replace(",", ".")); return Number.isFinite(n) ? n : null; }, i = s.item;
+    i.name = f.get("name"); const k = this.cat.kinds[i.kind];
+    if (k.u === "cl") { i.size = Math.min(1000, Math.max(1, num(f.get("size")) || k.size)); s.count = Math.min(99, Math.max(0, Math.round(num(f.get("count")) ?? 1))); s.lvl = (num(f.get("lvl")) ?? 100) / 100; const p = num(f.get("price")); if (p != null && p >= 0) { if (p !== i.price) delete i.est; i.price = p; } else { delete i.price; delete i.est; } i.keep = !!f.get("keep"); const a = num(f.get("abv")); if (a != null && a >= 0 && a <= 96) i.abv = a; } else if (k.u === "stk") s.count = Math.min(999, Math.max(0, num(f.get("count")) ?? 1)); else s.count = f.get("there") ? 1 : 0;
+  }
+  async saveItem(s) {
+    this.readItem(s); const i = s.item, k = this.cat.kinds[i.kind], name = i.name.trim(); if (!name) return this.toast(this.t("e_name"));
+    const out = { ...(i.id ? { id: i.id } : {}), name, kind: i.kind, size: k.u === "cl" ? i.size : 1, left: k.u === "cl" ? L.round(s.count ? (s.count - 1 + s.lvl) * i.size : 0) : s.count };
+    if (k.u === "cl" && i.price != null) { out.price = i.price; if (i.est) out.est = true; } if (k.u === "cl" && i.keep) out.keep = true; if (k.abv && i.abv != null) out.abv = i.abv;
+    try { if (s.photo) { out.photo = await this.backend.savePhoto(s.photo); this.pics[out.photo] = s.photo; } else if (i.photo) out.photo = i.photo; } catch (e) { return this.fail(e); }
+    if (await this.send("items", { items: [out] })) { this.closeSheet(); this.toast(this.t("saved")); }
+  }
+  async tick(kind) {
+    const k = this.cat.kinds[kind], have = this.s.bar.items.filter((i) => i.kind === kind && i.left > 0), old = this.s.bar.items.find((i) => i.kind === kind);
+    const items = have.length ? have.map((i) => ({ ...i, left: 0 })) : [old ? { ...old, left: k.u === "cl" ? old.size : 1 } : { name: this.kind(kind), kind, size: k.size, left: k.size }];
+    if (await this.send("items", { items })) this.drawSheet();
+  }
+  pasted(text) { return String(text).split(/\n|;/).map((l) => L.parseLine(this.cat, l)).filter(Boolean).slice(0, 200); }
+  input(e) {
+    const el = e.target, { u, t } = this;
+    if (el.id === "q") { u.q = el.value; return this.render(); }
+    if (el.id === "ww") u.wishWho = el.value; if (el.id === "wt") u.wishText = el.value;
+    if (el.id === "il") { this.sheet.lvl = el.value / 100; this.shadowRoot.getElementById("lvo").textContent = `${el.value} %`; const p = this.$(".item .pic"); if (p && !p.querySelector("img")) p.innerHTML = A.thing(this.cat.kinds[this.sheet.item.kind], { ...this.sheet.item, left: this.sheet.lvl * this.sheet.item.size }); }
+    if (el.id === "pt") { const list = this.pasted(el.value), odd = list.filter((i) => i.kind === "other").map((i) => i.name), b = this.shadowRoot.getElementById("pb"); this.sheet.text = el.value; b.disabled = !list.length; b.textContent = t("paste_go", { n: list.length }); this.shadowRoot.getElementById("pw").textContent = odd.length ? t("paste_unsure", { x: odd.slice(0, 6).join(", ") }) : ""; }
+  }
+  async change(e) {
+    const el = e.target, c = el.dataset?.c, { u } = this, s = this.sheet;
+    if (c === "sort") { u.sort = el.value; this.render(); } else if (c === "base") { u.base = el.value; this.render(); } else if (c === "take") s.take = el.checked; else if (c === "found") { s.list[+el.dataset.n].on = el.checked; this.drawSheet(); }
+    else if (c === "prefer") { s.prefer = { ...s.prefer, [el.dataset.k]: el.value }; this.drawSheet(); }
+    else if (c === "kind") { const old = this.cat.kinds[s.item.kind]; this.readItem(s); const k = this.cat.kinds[el.value]; if (s.item.size === old.size || k.u !== old.u) s.item.size = k.size; if (k.u !== old.u) { s.count = 1; s.lvl = 1; s.item.left = 1; } delete s.item.abv; s.item.kind = el.value; this.drawSheet(); }
+    else if (["dphoto", "iphoto", "scan"].includes(c) && el.files[0]) {
+      try {
+        const small = await this.shrink(el.files[0], 360, 0.72);
+        if (c === "scan") {
+          if (!this.canScan()) return this.toast(this.t("e_no_ai"));
+          s.busy = true; this.drawSheet(); const list = await this.backend.scan(await this.shrink(el.files[0], 1600, 0.85)).catch((err) => { if (this.sheet === s) { s.busy = false; this.drawSheet(); } this.fail(err); });
+          if (!list?.length || this.sheet !== s) return; const known = (x) => this.s.bar.items.some((i) => i.left > 0 && L.norm(i.name) === L.norm(x.name));
+          if (list.length === 1 && !known(list[0])) { this.editItem(list[0]); this.sheet.photo = small; this.drawSheet(); } else this.open({ type: "found", list: list.map((x) => ({ ...x, known: known(x), on: !known(x) })) });
+        } else { if (c === "iphoto") this.readItem(s); s.photo = small; this.drawSheet(); }
+      } catch { this.toast(this.t("e_photo")); }
+    }
+  }
+  shrink(file, max, quality) {
+    return new Promise((ok, no) => { const url = URL.createObjectURL(file), img = new Image(); img.onerror = () => { URL.revokeObjectURL(url); no(new Error("photo")); }; img.onload = () => { const f = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(img.width * f)); c.height = Math.max(1, Math.round(img.height * f)); const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg", quality)); }; img.src = url; });
+  }
+}
+
+// Et lille kort til dashboardet: bartenderen, hvad der kan laves, og et forslag
+class BarMateCard extends Base {
+  setConfig(config) { this.config = config || {}; }
+  static getStubConfig() { return {}; }
+  getCardSize() { return 3; }
+  getGridOptions() { return { columns: 12, min_columns: 6, rows: "auto" }; }
+  render() {
+    if (!this.s) return; const { t } = this, ready = this.ready(), day = Math.floor(Date.now() / 864e5), hit = this.pairing()?.drinks[0] || ready[day % (ready.length || 1)];
+    this.shadowRoot.innerHTML = `<style>${CSS}</style><ha-card class="bmcard"><div class="k">${this.man(ready.length ? "happy" : "idle")}</div><div class="c"><h2>${esc(this.s.bar.settings.name)}</h2><p>${ready.length === 1 ? t("can1") : ready.length ? t("can", { n: ready.length }) : t("can0")}</p><div class="picks">${hit ? `<button class="mini">${A.drink(hit)}<span>${esc(this.rn(hit))}</span></button>` : ""}</div></div></ha-card>`;
+    this.shadowRoot.querySelector("ha-card").onclick = () => { history.pushState(null, "", "/barmate"); window.dispatchEvent(new CustomEvent("location-changed", { bubbles: true, composed: true })); };
+  }
+}
+if (!customElements.get("barmate-panel")) {
+  customElements.define("barmate-panel", BarMatePanel); customElements.define("barmate-card", BarMateCard);
+  (window.customCards ||= []).push({ type: "barmate-card", name: "BarMate", description: "Your home bar / Din hjemmebar" });
+}
+export { BarMatePanel, loadCatalog, VIEWS };
