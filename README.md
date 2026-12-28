@@ -49,6 +49,7 @@ BarMate virker alene. Har du de andre, finder de selv hinanden.
 
 - Lime, juice, fløde og sukker fra MenuMates lager står på hylden med et grønt *MM* og trækkes fra, når du laver en drink.
 - Det, du mangler, kan skrives på MenuMates indkøbsliste.
+- Fra MenuMate 0.44.0 har hver ret knappen *Hvad passer til?*. Den foreslår flasker fra din bar, og vælger du en, trækkes den fra lageret. Låste flasker foreslås ikke.
 - **Valgfrit:** foreslå noget at drikke til dagens ret. Det er slået fra fra starten, og den foreslår kun noget, du selv har stående.
 
 **[RoomMate](https://github.com/Sipper2901/RoomMate)**
@@ -83,6 +84,8 @@ Kort til dashboardet: `type: custom:barmate-card`
 | `barmate.add_wish` | Lægger et ønske i baren |
 | `barmate.get_drinks` | Giver listen over drinks, der kan laves nu |
 | `barmate.pair_food` | Finder en flaske og drinks på hylden til en ret |
+| `barmate.use_bottle` | Bruger af en flaske uden at lave en drink. Uden mængde bruges resten af den åbne |
+| `barmate.put_back` | Fortryder det igen |
 
 Der er også sensorer for antal drinks, flasker, næsten tomme og værdi, og hændelserne `barmate_drink_made` og `barmate_wish_added`.
 

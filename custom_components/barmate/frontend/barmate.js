@@ -4,9 +4,10 @@ import * as A from "./art.js";
 import { translator } from "./text.js";
 import { steps, amountText, kindText } from "./steps.js";
 import { CSS } from "./style.js";
-const { esc, icon } = A;
+const { esc, icon } = A, CSS_escape = (s) => String(s).replace(/["\\]/g, "\\$&");
 const VIEWS = ["bar", "drinks", "mix", "wheel", "wishes", "stock"], VIEW_ICON = { bar: "bar", drinks: "drinks", mix: "mix", wheel: "wheel", wishes: "wish", stock: "stock" };
 const ALCOHOL = ["spirit", "liqueur", "wine"], SHELVES = [["bottles", ALCOHOL], ["mixers", ["mixer"]], ["fresh", ["fresh"]]], CAP = 40;
+const ONCE = ["itemsave", "itemdel", "foundsave", "pastego", "mixsave", "wishadd", "wishdel", "finish", "one", "tick", "recdel", "shop", "want", "setsave", "undo", "mmhide", "wipe", "open", "settings", "sign"], FORMS = ["guide", "item", "paste", "settings", "savemix", "found"];
 const CATALOG = new URL("./catalog.json", import.meta.url).href;
 let catalog;
 const loadCatalog = () => (catalog ||= fetch(CATALOG).then((r) => { if (!r.ok) throw new Error("catalog"); return r.json(); }).catch((e) => { catalog = null; throw e; }));
@@ -22,13 +23,17 @@ class HaBackend {
   async saveFile() { const { path } = await this.ws({ type: "auth/sign_path", path: "/api/barmate/backup" }), a = document.createElement("a"); a.href = this.el.hass.hassUrl ? this.el.hass.hassUrl(path) : path; a.download = ""; document.body.append(a); a.click(); a.remove(); }
   scan(image) { return this.ws({ type: "barmate/scan", image }).then((r) => r.items); }
   prices() { return this.ws({ type: "barmate/prices" }).then((r) => r.found); }
-  subscribe(cb) { return this.el.hass.connection.subscribeMessage(cb, { type: "barmate/subscribe" }); }
+  subscribe(cb) { return this.el.hass.connection.subscribeMessage(cb, { type: "barmate/subscribe" }, { resubscribe: false }); }
+  // Efter en genstart er Home Assistant klar, før BarMate er det. Derfor åbner skærmen selv baren igen.
+  onReady(cb) { const c = this.el.hass.connection; c.addEventListener("ready", cb); return () => c.removeEventListener("ready", cb); }
   get admin() { return !!this.el.hass?.user?.is_admin; }
   get language() { return this.el.hass?.locale?.language || this.el.hass?.language || "en"; }
   get currency() { return this.el.hass?.config?.currency || "DKK"; }
   // Aftensmaden fra MenuMate
   get dinner() {
-    const h = this.el.hass, id = Object.keys(h?.entities || {}).find((e) => h.entities[e].platform === "menumate" && h.entities[e].translation_key === "today"), s = id && h.states[id]?.state;
+    const h = this.el.hass;
+    if (this.known !== h?.entities) { this.known = h?.entities; this.dish = Object.keys(h?.entities || {}).find((e) => h.entities[e].platform === "menumate" && h.entities[e].translation_key === "today"); }
+    const s = this.dish && h.states[this.dish]?.state;
     return s && !["unavailable", "unknown", "none", "None", ""].includes(s) ? s : "";
   }
 }
@@ -36,20 +41,23 @@ class HaBackend {
 class Base extends HTMLElement {
   constructor() { super(); this.attachShadow({ mode: "open" }); this.pics = {}; this.asked = new Set(); this.backend = null; }
   set hass(h) {
-    const first = !this._hass, before = this.backend?.dinner; this._hass = h;
+    const first = !this._hass; this._hass = h;
     if (!this.backend) this.backend = new HaBackend(this);
-    if (first && this.isConnected) this.start(); else if (this.s && (before !== this.backend.dinner || this.lng !== this.t.lang)) this.render();
+    const dinner = this.backend.dinner, changed = this.s && (dinner !== this.dinner || this.lng !== this._t?.lang); this.dinner = dinner;
+    if (first && this.isConnected) this.start(); else if (changed) this.render();
   }
   get hass() { return this._hass; }
   connectedCallback() { if (this.backend) this.start(); }
-  disconnectedCallback() { this.alive = false; clearTimeout(this.retry); this.unsub?.(); this.unsub = null; this.stopAll?.(); }
+  disconnectedCallback() { this.stop(); this.stopAll?.(); }
+  stop() { this.run = null; clearTimeout(this.retry); this.unready?.(); this.unready = null; const un = this.unsub; this.unsub = null; try { Promise.resolve(un?.()).catch(() => {}); } catch { /* forbindelsen er væk */ } }
   async start() {
-    if (this.alive) return; this.alive = true;
+    this.stop(); const run = (this.run = {}); // en ny start afløser altid den gamle, så der kun er én forbindelse
     try {
-      this.cat = await loadCatalog();
-      const un = await this.backend.subscribe((s) => { this.s = s; this.wantPhotos(); this.render(); });
-      if (!this.alive) return un(); this.unsub = un;
-    } catch { this.alive = false; if (!this.s) this.waiting(); if (this.isConnected) this.retry = setTimeout(() => this.start(), 4000); }
+      this.cat = await loadCatalog(); if (this.run !== run) return;
+      const un = await this.backend.subscribe((s) => { if (this.run !== run) return; this.s = s; this.wantPhotos(); this.render(); });
+      if (this.run !== run) return void Promise.resolve(un()).catch(() => {});
+      this.unsub = un; this.unready = this.backend.onReady?.(() => this.start());
+    } catch { if (this.run !== run) return; if (!this.s) this.waiting(); this.retry = setTimeout(() => this.start(), 4000); }
   }
   waiting() {}
   get lng() { const own = this.s?.bar.settings.language; return (own && own !== "auto" ? own : this.backend?.language || "en").startsWith("da") ? "da" : "en"; }
@@ -66,7 +74,7 @@ class Base extends HTMLElement {
   async wantPhotos() {
     const need = [...this.s.bar.items, ...Object.values(this.s.bar.ratings)].map((x) => x.photo).filter((p) => p && !this.pics[p] && !this.asked.has(p));
     if (!need.length) return; need.forEach((p) => this.asked.add(p));
-    try { Object.assign(this.pics, await this.backend.photos(need)); this.render(); } catch { need.forEach((p) => this.asked.delete(p)); }
+    for (let i = 0; i < need.length; i += 40) { const part = need.slice(i, i + 40); try { Object.assign(this.pics, await this.backend.photos(part)); this.render(); } catch { part.forEach((p) => this.asked.delete(p)); } }
   }
   // Kun når det er valgt til, MenuMate er installeret, og noget på hylden passer til dagens ret
   pairing() {
@@ -87,13 +95,14 @@ class BarMatePanel extends Base {
     const root = this.shadowRoot;
     root.addEventListener("click", (e) => this.click(e)); root.addEventListener("submit", (e) => { e.preventDefault(); this.act(e.target.dataset.a, "", e.target); });
     root.addEventListener("input", (e) => this.input(e)); root.addEventListener("change", (e) => this.change(e));
-    root.addEventListener("pointerdown", (e) => this.press(e)); for (const x of ["pointerup", "pointercancel", "pointerleave"]) root.addEventListener(x, () => this.release(), true);
+    root.addEventListener("pointerdown", (e) => this.press(e)); for (const x of ["pointerup", "pointercancel"]) root.addEventListener(x, () => this.release(), true);
+    root.addEventListener("pointerleave", (e) => { if (e.target === this.holding?.b) this.release(); }, true); // ikke når musen flytter sig hen over en streg i tegningen
     root.addEventListener("contextmenu", (e) => { if (e.target.closest?.("[data-hold]")) e.preventDefault(); });
     root.addEventListener("keydown", (e) => { if (e.key === "Escape" && this.sheet) this.closeSheet(); });
     this._lost = () => this.release(); this.main = this.$("main");
   }
-  connectedCallback() { super.connectedCallback(); window.addEventListener("blur", this._lost); this.waiting(true); }
-  disconnectedCallback() { super.disconnectedCallback(); window.removeEventListener("blur", this._lost); }
+  connectedCallback() { this.waiting(true); super.connectedCallback(); window.addEventListener("blur", this._lost); window.addEventListener("pointerup", this._lost); }
+  disconnectedCallback() { super.disconnectedCallback(); window.removeEventListener("blur", this._lost); window.removeEventListener("pointerup", this._lost); }
   stopAll() { this.release(); clearInterval(this.clock); clearTimeout(this.spinT); this.spinning = false; this.unlock(); }
   waiting(first) { if (!this.s) this.main.innerHTML = `<p class="wait">${this.t(first ? "loading" : "lost")}</p>`; }
 
@@ -167,7 +176,7 @@ class BarMatePanel extends Base {
     const { t, u } = this, [key, groups] = SHELVES.find((s) => s[0] === u.mixTab), kinds = this.cat.kinds, own = this.shelfItems(groups);
     const list = u.mine ? own.map((i) => ({ kind: i.kind, item: i })).filter((x, i, a) => kinds[x.kind].g !== "fresh" || a.findIndex((y) => y.kind === x.kind) === i) : Object.keys(kinds).filter((k) => k !== "other" && groups.includes(kinds[k].g)).map((k) => ({ kind: k, item: { id: k, name: this.kind(k), kind: k, size: kinds[k].size, left: kinds[k].size } }));
     return `<div class="mixshelf"><div class="bar2"><div class="seg">${SHELVES.map(([k]) => `<button data-a="mixtab" data-v="${k}" aria-pressed="${key === k}">${t(k)}</button>`).join("")}</div><div class="seg"><button data-a="mine" data-v="1" aria-pressed="${u.mine}">${t("my_bottles")}</button><button data-a="mine" data-v="" aria-pressed="${!u.mine}">${t("everything")}</button></div></div>
-      <div class="grid" data-keep="mix-${key}">${list.length ? list.map((x) => this.tile({ ...x.item }, `data-hold="${x.kind}"`)).join("") : `<p class="none">${t("empty_shelf")}</p>`}</div><p class="hint">${t("pour_hint")}</p></div>
+      <div class="grid" data-keep="mix-${key}">${list.length ? list.map((x) => this.tile(x.item, `data-hold="${x.kind}"`)).join("") : `<p class="none">${t("empty_shelf")}</p>`}</div><p class="hint">${t("pour_hint")}</p></div>
       <div class="mixer"><div class="glassbox"><div class="stream" hidden></div>${A.shaker(this.mixTotal() / CAP, L.blend(this.cat, u.mix), false)}<output class="total">${this.nf(this.mixTotal())} cl</output></div><div class="mixside"><ul class="inmix">${this.mixRows()}</ul>
       <div class="acts"><button class="btn alt" data-hold="!shake" id="shakebtn">${this.shakeText()}</button><button class="btn alt" data-a="stir" aria-pressed="${u.stir}">${t(u.stir ? "stirred" : "stir")}</button></div><div class="acts"><button class="btn big" data-a="serve">${t("serve")}</button><button class="btn ghost" data-a="empty">${t("empty")}</button></div></div></div>`;
   }
@@ -254,7 +263,7 @@ class BarMatePanel extends Base {
     const tabs = [["all", null], ["low_only", null], ["spirit", ["spirit"]], ["liqueur", ["liqueur"]], ["wine", ["wine"]], ["mixers", ["mixer"]], ["fresh", ["fresh"]]], shown = tabs.filter(([k, g]) => (g ? this.shelfItems(g, true).length : k === "all" || low.length)); if (!shown.some((x) => x[0] === u.stockTab)) u.stockTab = "all";
     const rows = (u.stockTab === "all" ? tabs.slice(2) : u.stockTab === "low_only" ? [["low_only", null]] : tabs.filter((x) => x[0] === u.stockTab)).map(([k, g]) => [k, g ? this.shelfItems(g, true) : low]).filter((r) => r[1].length);
     const money = (v) => { try { return v.toLocaleString(t.lang === "da" ? "da-DK" : "en-GB", { style: "currency", currency: this.backend.currency, maximumFractionDigits: 0 }); } catch { return this.nf(v, 0); } };
-    return `<div class="figs"><div><b>${n}</b><span>${t("k_bottles")}</span></div>${value ? `<div><b>${est ? "ca. " : ""}${money(value)}</b><span>${t("k_value")}</span></div>` : ""}<div><b>${this.ready().length}</b><span>${t("k_ready")}</span></div><div class="${low.length ? "warn" : ""}"><b>${low.length}</b><span>${t("k_low")}</span></div><div class="acts"><button class="btn" data-a="add" data-v="bottles">${icon("plus")} ${t("add")}</button>${bare ? `<button class="btn ghost" data-a="prices">${t(u.pricing ? "finding" : "find_value")} · ${t("no_price", { n: bare })}</button>` : ""}<button class="btn ghost" data-a="paste">${t("paste")}</button></div></div>
+    return `<div class="figs"><div><b>${n}</b><span>${t("k_bottles", { n })}</span></div>${value ? `<div><b>${est ? "ca. " : ""}${money(value)}</b><span>${t("k_value")}</span></div>` : ""}<div><b>${this.ready().length}</b><span>${t("k_ready", { n: this.ready().length })}</span></div><div class="${low.length ? "warn" : ""}"><b>${low.length}</b><span>${t("k_low", { n: low.length })}</span></div><div class="acts"><button class="btn" data-a="add" data-v="bottles">${icon("plus")} ${t("add")}</button>${bare ? `<button class="btn ghost" data-a="prices">${t(u.pricing ? "finding" : "find_value")} · ${t("no_price", { n: bare })}</button>` : ""}<button class="btn ghost" data-a="paste">${t("paste")}</button></div></div>
       ${S.items.length + this.s.kitchen.length ? `<div class="chips" data-keep="stock">${shown.map(([k]) => `<button class="chip" data-a="stocktab" data-v="${k}" aria-pressed="${u.stockTab === k}">${t(k)}</button>`).join("")}</div>` : `<div class="none">${this.man("puzzled")}<p>${t("stock_none")}</p></div>`}
       <div class="stockgrid"><div>${rows.map(([k, list]) => `<section class="shelf open"><div class="row wrap">${list.map((i) => this.tile(i, `data-a="item" data-v="${esc(i.id)}"`, { sub: this.levelText(i, limit) })).join("")}</div><h2><span>${t(k)}</span></h2></section>`).join("")}</div>
       ${buy.length ? `<aside class="buy"><h2>${t("buy_next")}</h2>${buy.map((b) => `<div class="buyrow">${A.thing(this.cat.kinds[b.kind])}<div><strong>${esc(this.kind(b.kind))}</strong><small>${b.ids.length === 1 ? t("gives1") : t("gives", { n: b.ids.length })}</small><small class="hint">${esc(b.ids.slice(0, 3).map((id) => this.rn(this.recipe(id))).join(", "))}${b.ids.length > 3 ? " …" : ""}</small></div><button class="round" data-a="shop" data-v="${b.kind}" aria-label="${t("to_list")}: ${esc(this.kind(b.kind))}">${icon("cart")}</button></div>`).join("")}</aside>` : ""}</div>`;
@@ -269,10 +278,11 @@ class BarMatePanel extends Base {
   open(sheet) { if (!this.sheet) this.from = this.shadowRoot.activeElement; this.sheet = sheet; this.drawSheet(true); }
   closeSheet() { clearInterval(this.clock); this.unlock(); this.sheet = null; const o = this.$(".over"); o.hidden = true; o.innerHTML = ""; this.from?.isConnected && this.from.focus({ preventScroll: true }); this.render(); }
   drawSheet(first) {
-    const o = this.$(".over"), s = this.sheet, y = o.querySelector(".sheet")?.scrollTop || 0; if (!s) return;
+    const o = this.$(".over"), s = this.sheet, y = o.querySelector(".sheet")?.scrollTop || 0, had = this.shadowRoot.activeElement; if (!s) return;
+    const mark = !first && had && o.contains(had) ? (had.id ? `#${had.id}` : ["a", "c"].filter((k) => had.dataset[k]).map((k) => `[data-${k}="${had.dataset[k]}"]${["v", "n", "k"].filter((x) => had.dataset[x] != null).map((x) => `[data-${x}="${CSS_escape(had.dataset[x])}"]`).join("")}`)[0]) : "";
     const body = this[`s_${s.type}`](s); if (body == null) return this.closeSheet();
     o.hidden = false; o.innerHTML = `<div class="sheet ${s.type}" role="dialog" aria-modal="true" tabindex="-1"><button class="round x" data-a="close" aria-label="${this.t("close")}">${icon("x")}</button>${body}</div>`;
-    const sh = o.firstElementChild; if (first) sh.focus({ preventScroll: true }); else sh.scrollTop = y;
+    const sh = o.firstElementChild; if (first) sh.focus({ preventScroll: true }); else { sh.scrollTop = y; (mark && sh.querySelector(mark) || sh).focus({ preventScroll: true }); }
   }
   openDrink(id, extra = {}) { const prefer = {}, r = this.recipe(id); if (!r) return; for (const s of this.u.sel) { const i = this.items.find((x) => x.id === s); if (i) for (const [k] of r.ing) if (k === i.kind || this.cat.kinds[k]?.alt?.includes(i.kind)) prefer[k] ??= i.id; } this.open({ type: "drink", id, n: 1, prefer, ...extra }); }
   foodLine(x) { const f = L.goodWith(this.cat, x); return f ? `<p class="tags">${this.t("good", { x: this.t(`f_${f}`) })}</p>` : ""; }
@@ -308,7 +318,7 @@ class BarMatePanel extends Base {
     const { t } = this, i = s.item, k = this.cat.kinds[i.kind], pic = s.photo || this.pics[i.photo];
     if (i.id?.startsWith("mm-")) return `<div class="dhead"><div class="pic">${A.thing(k, i)}</div><div><h2>${esc(i.text || i.name)}</h2><p>${t("mm_item")}</p></div></div>${this.backend.admin ? `<div class="acts end"><button class="btn ghost" data-a="mmhide" data-v="${esc(i.id)}">${t("mm_hide")}</button></div>` : ""}`;
     return `<h2>${t(i.id ? "stock" : "new_item")}</h2><form data-a="itemsave" class="form item"><div class="pic">${A.photoOr(pic, A.thing(k, { ...i, left: s.lvl * i.size }))}</div><div class="fields">${L.goodWith(this.cat, { kind: i.kind }) ? `<div class="wide">${this.foodLine({ kind: i.kind })}</div>` : ""}<label class="wide">${t("name")}<input id="in" name="name" maxlength="80" value="${esc(i.name || "")}" required autocomplete="off"></label><label class="wide">${t("kind")}<select id="ik" name="kind" data-c="kind">${this.kindOptions(i.kind)}</select></label>
-      ${k.u === "cl" ? `<label>${t("size")}<input id="is" name="size" inputmode="decimal" value="${this.plain(i.size)}"></label><label>${t("count")}<input id="ic" name="count" inputmode="numeric" value="${s.count}"></label><label class="wide">${t("open")} <output id="lvo">${Math.round(s.lvl * 100)} %</output><input id="il" name="lvl" type="range" min="0" max="100" step="5" value="${Math.round(s.lvl * 100)}"></label><label>${t("price")}${i.est ? ` (${t("est")})` : ""}<input id="ip" name="price" inputmode="decimal" value="${i.price != null ? this.plain(i.price) : ""}"></label>${k.abv ? `<label>${t("abv")}<input id="ia" name="abv" inputmode="decimal" value="${this.plain(i.abv ?? k.abv)}"></label>` : ""}` : k.u === "stk" ? `<label>${t("amount")}<input id="ic" name="count" inputmode="decimal" value="${this.plain(i.left)}"></label>` : `<label class="check wide"><input type="checkbox" name="there" ${i.left > 0 ? "checked" : ""}> ${t("is_there")}</label>`}${k.u === "cl" ? `<label class="check wide"><input type="checkbox" name="keep" ${i.keep ? "checked" : ""}><span>${t("keep")}<small class="hint">${t("keep_hint")}</small></span></label>` : ""}</div>
+      ${k.u === "cl" ? `<label>${t("size")}<input id="is" name="size" inputmode="decimal" value="${this.plain(i.size)}"></label><label>${t("count")}<input id="ic" name="count" inputmode="numeric" value="${s.count}"></label><label class="wide">${t("open")} <output id="lvo">${Math.round(s.lvl * 100)} %</output><input id="il" name="lvl" type="range" min="0" max="100" step="1" value="${Math.round(s.lvl * 100)}"></label><label>${t("price")}${i.est ? ` (${t("est")})` : ""}<input id="ip" name="price" inputmode="decimal" value="${i.price != null ? this.plain(i.price) : ""}"></label>${k.abv ? `<label>${t("abv")}<input id="ia" name="abv" inputmode="decimal" value="${this.plain(i.abv ?? k.abv)}"></label>` : ""}` : k.u === "stk" ? `<label>${t("amount")}<input id="ic" name="count" inputmode="decimal" value="${this.plain(s.count)}"></label>` : `<label class="check wide"><input type="checkbox" name="there" ${s.count > 0 ? "checked" : ""}> ${t("is_there")}</label>`}${k.u === "cl" ? `<label class="check wide"><input type="checkbox" name="keep" ${i.keep ? "checked" : ""}><span>${t("keep")}<small class="hint">${t("keep_hint")}</small></span></label>` : ""}</div>
       <div class="acts end"><button class="btn big">${t("save")}</button>${this.fileBtn("iphoto", t(pic ? "new_photo" : "add_photo"))}${i.id ? `<button type="button" class="btn ghost" data-a="itemdel">${icon("trash")} ${t(s.sure ? "del_sure" : "del")}</button>` : ""}</div></form>`;
   }
   canScan() { return this.backend.ownAi || (this.s.links.ai.length > 0 && !!this.s.bar.settings.ai); }
@@ -325,7 +335,7 @@ class BarMatePanel extends Base {
   }
   s_paste(s) { const { t } = this; return `<h2>${t("paste")}</h2><p class="hint">${t("paste_hint")}</p><form data-a="pastego" class="form"><textarea id="pt" name="text" rows="9" placeholder="${esc(t("paste_ex"))}" aria-label="${t("paste")}">${esc(s.text || "")}</textarea><p id="pw" class="hint"></p><button class="btn big" id="pb" disabled>${t("paste_go", { n: 0 })}</button></form>`; }
   s_settings(s) {
-    const { t } = this, S = this.s.bar.settings, K = this.s.links, admin = this.backend.admin, dis = admin ? "" : "disabled", opt = (list, sel, none = "none") => `<option value="">${t("no_choice")}</option>${list.map((e) => `<option value="${esc(e.id)}" ${e.id === sel ? "selected" : ""}>${esc(e.name)}</option>`).join("")}`;
+    const { t } = this, S = this.s.bar.settings, K = this.s.links, admin = this.backend.admin, dis = admin ? "" : "disabled", opt = (list, sel) => `<option value="">${t("no_choice")}</option>${sel && !list.some((e) => e.id === sel) ? `<option value="${esc(sel)}" selected>${esc(sel)} (${t("unavailable")})</option>` : ""}${list.map((e) => `<option value="${esc(e.id)}" ${e.id === sel ? "selected" : ""}>${esc(e.name)}</option>`).join("")}`;
     return `<h2>${t("settings")}</h2>${admin ? "" : `<p class="hint">${t("admin_only")}</p>`}<form data-a="setsave" class="form"><div class="fields"><label>${t("bar_name")}<input id="sn" name="name" maxlength="24" value="${esc(S.name)}" ${dis}></label><label>${t("keeper")}<input id="sk" name="keeper" maxlength="14" value="${esc(S.keeper || "")}" placeholder="${t("keeper_ex")}" autocomplete="off" ${dis}></label><label>${t("language")}<select id="sl" name="language" ${dis}>${[["auto", t("auto")], ["da", "Dansk"], ["en", "English"]].map(([k, n]) => `<option value="${k}" ${S.language === k ? "selected" : ""}>${n}</option>`).join("")}</select></label><label>${t("low_at")}<select id="so" name="low" ${dis}>${[...new Set([10, 25, 33, 50, S.low])].sort((a, b) => a - b).map((n) => `<option value="${n}" ${S.low === n ? "selected" : ""}>${n} %</option>`).join("")}</select></label><label>${t("todo")}<select id="st" name="todo" ${dis}>${opt(K.todo, S.todo)}</select></label><label>${t("scene")}<select id="ss" name="scene" ${dis}>${opt(K.scene, S.scene)}</select></label><label>${t("ai")}<select id="sa" name="ai" ${dis}>${opt(K.ai, S.ai)}</select></label><label class="check wide"><input type="checkbox" name="menumate" ${S.menumate ? "checked" : ""} ${dis}> ${t("mm_on")}</label>${K.menumate ? `<label class="check wide"><input type="checkbox" name="pair" ${S.pair ? "checked" : ""} ${dis}><span>${t("pair_on")}<small class="hint">${t("pair_hint")}</small></span></label>` : `<p class="hint wide">${t("mm_off")}</p>`}${S.exclude.length ? `<label class="check wide"><input type="checkbox" name="unhide" ${dis}> ${t("hidden", { n: S.exclude.length })}</label>` : ""}</div><button class="btn big" ${dis}>${t("save")}</button></form>
       <h3>${t("backup")}</h3><p class="hint">${t("backup_what")}</p><div class="form"><div class="acts">${this.backend.saveFile ? `<button class="btn" data-a="savefile">${t("backup_save")}</button>` : ""}${admin ? `<label class="btn ghost">${t("backup_open")}<input type="file" accept=".json,application/json,text/plain" data-c="backup" class="file"></label>` : ""}</div><details><summary>${t("backup_text")}</summary><div class="form"><textarea id="bk" rows="3" placeholder="${t("backup_hint")}" aria-label="${t("backup")}"></textarea><div class="acts"><button class="btn ghost" data-a="copy">${t("backup_copy")}</button><button class="btn ghost" data-a="load" ${dis}>${t("backup_load")}</button></div></div></details><div class="acts"><button class="btn ghost" data-a="wipe" ${dis}>${t(s.sure === "wipe" ? "clear_sure" : "clear")}</button></div></div>`;
   }
@@ -350,22 +360,29 @@ class BarMatePanel extends Base {
     await this.wantPhotos(); if (this.sheet === s) this.closeSheet(); this.toast(lost ? this.t("import_lost", { n: lost }) : this.t("imported", { n: ok.added }));
   }
   // ---- handlinger ----
-  toast(text, undo) { const e = this.$(".toast"); e.innerHTML = `<span>${esc(text)}</span>${undo ? `<button data-a="undo">${icon("undo")} ${this.t("undo")}</button>` : ""}`; e.classList.add("on"); clearTimeout(this.tt); this.tt = setTimeout(() => e.classList.remove("on"), undo ? 8000 : 3200); }
+  toast(text, undo) { const e = this.$(".toast"); e.innerHTML = `<span>${esc(text)}</span>${undo ? `<button data-a="undo" data-v="${esc(undo)}">${icon("undo")} ${this.t("undo")}</button>` : ""}`; e.classList.add("on"); clearTimeout(this.tt); this.tt = setTimeout(() => e.classList.remove("on"), undo ? 8000 : 3200); }
   fail(e) { const k = `e_${{ admin: "admin", unauthorized: "admin" }[e?.code] || e?.message || "other"}`; this.toast(this.t(this.t.has(k) ? k : "e_other")); }
   async send(action, data) { try { return (await this.backend.do(action, data)) || {}; } catch (e) { this.fail(e); return null; } }
-  click(e) { const b = e.target.closest?.("[data-a]"), hold = e.target.closest?.("[data-hold]"); if (hold && !b) return this.tap(hold, e); if (e.target.classList?.contains("over")) return this.sheet?.type === "guide" ? null : this.closeSheet(); if (!b || b.tagName === "FORM" || b.disabled) return; this.act(b.dataset.a, b.dataset.v, b); }
+  click(e) { const b = e.target.closest?.("[data-a]"), hold = e.target.closest?.("[data-hold]"); if (hold && !b) return this.tap(hold, e); if (e.target.classList?.contains("over")) return FORMS.includes(this.sheet?.type) ? null : this.closeSheet(); if (!b || b.tagName === "FORM" || b.disabled) return; this.act(b.dataset.a, b.dataset.v, b); }
   tap(b, e) {
     if (this.skip) { this.skip = false; return; } const kind = b.dataset.hold;
     if (kind === "!shake") { if (e.detail === 0 && this.mixTotal() >= 1) { this.u.fizz ||= this.u.mix.some((m) => this.cat.kinds[m[0]].fizz); this.u.shake = 4; this.render(); } return; } // tastaturet
     if (this.mixAdd(kind, this.step(kind))) this.mixDraw();
   }
+  // Det, der gemmer noget, kører færdigt, før det kan trykkes igen. Ellers kunne et dobbelttryk give to flasker.
   async act(a, v, el) {
-    const { u, t } = this, s = this.sheet, form = el?.tagName === "FORM" ? new FormData(el) : null, num = (x) => { const n = parseFloat(String(x ?? "").replace(",", ".")); return Number.isFinite(n) ? n : null; };
+    if (this.spinning && a !== "undo") return;
+    if (!ONCE.includes(a)) return this.handle(a, v, el);
+    if (this.busy) return; this.busy = true;
+    try { return await this.handle(a, v, el); } finally { this.busy = false; }
+  }
+  async handle(a, v, el) {
+    const { u, t } = this, s = this.sheet, form = el?.tagName === "FORM" ? new FormData(el) : null;
     switch (a) {
       case "menu": return this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true }));
-      case "go": if (this.spinning) return; u.view = v; this.main.scrollTop = 0; return this.render();
+      case "go": u.view = v; this.main.scrollTop = 0; return this.render();
       case "open": return this.send("open", { open: !this.s.open });
-      case "settings": return this.open({ type: "settings" });
+      case "settings": await this.send("refresh"); return this.open({ type: "settings" });
       case "close": return this.closeSheet();
       case "pick": u.sel = u.sel.includes(v) ? u.sel.filter((x) => x !== v) : [...u.sel, v]; return this.render();
       case "clearsel": u.sel = []; return this.render();
@@ -381,8 +398,8 @@ class BarMatePanel extends Base {
       case "timer": return this.startClock(s);
       case "star": s.stars = +v; return this.drawSheet();
       case "finish": return this.finish(s);
-      case "undo": this.$(".toast").classList.remove("on"); if (await this.send("undo")) this.toast(t("undone")); return;
-      case "want": { const r = this.recipe(s.id); if (await this.send("wish", { wish: { text: r.name.slice(0, 140), who: "", recipe: r.id } })) this.toast(t("wanted")); return; }
+      case "undo": this.$(".toast").classList.remove("on"); if (await this.send("undo", v ? { id: v } : {})) this.toast(t("undone")); return;
+      case "want": { const r = this.recipe(s.id); if (this.s.bar.wishes.some((w) => w.recipe === r.id)) return this.toast(t("wanted")); if (await this.send("wish", { wish: { text: r.name.slice(0, 140), who: "", recipe: r.id } })) this.toast(t("wanted")); return; }
       case "recdel": if (!s.sure) { s.sure = true; return this.toast(t("del_sure")); } this.closeSheet(); if (await this.send("remove", { what: "recipes", id: s.id })) this.toast(t("deleted")); return;
       case "shop": { if (!this.s.links.shopping) return this.toast(t("no_list")); if (await this.send("shop", { items: v.split(",").map((k) => this.kind(k)) })) this.toast(t("on_list")); return; }
       case "mixtab": u.mixTab = v; return this.render();
@@ -405,63 +422,69 @@ class BarMatePanel extends Base {
       case "paste": this.open({ type: "paste" }); return this.shadowRoot.getElementById("pt").focus();
       case "addname": { const i = L.parseLine(this.cat, form.get("name")) || { name: form.get("name").trim(), kind: "other", size: 70, left: 70 }; return this.editItem(i); }
       case "item": { const i = this.items.find((x) => x.id === v); return i && this.editItem({ ...i }); }
-      case "itemsave": return this.saveItem(s, form, num);
+      case "itemsave": return this.saveItem(s);
       case "itemdel": if (!s.sure) { this.readItem(s); s.sure = true; return this.drawSheet(); } if (await this.send("remove", { what: "items", id: s.item.id })) { this.closeSheet(); this.toast(t("deleted")); } return;
       case "mmhide": if (await this.send("settings", { settings: { exclude: [...this.s.bar.settings.exclude, v] } })) this.closeSheet(); return;
-      case "foundsave": { const items = s.list.filter((x) => x.on).map(({ on, known, ...x }) => x); if (await this.send("items", { items })) { this.closeSheet(); this.toast(t("added", { n: items.length })); } return; }
+      case "foundsave": { const items = L.merge(this.s.bar.items, s.list.filter((x) => x.on).map(({ on, known, ...x }) => x)); if (await this.send("items", { items })) { this.closeSheet(); this.toast(t("added", { n: items.length })); } return; }
       case "prices": { if (u.pricing) return; if (!this.canScan()) return this.toast(t("e_no_ai")); u.pricing = true; this.render(); try { const n = await this.backend.prices(); this.toast(n ? t("priced", { n }) : t("priced0")); } catch (e) { this.fail(e); } u.pricing = false; return this.render(); }
       case "tick": return this.tick(v);
       case "one": { const [k, d] = v.split(":"), i = this.s.bar.items.find((x) => x.kind === k && x.left > 0); if (i) { await this.send("items", { items: [{ ...i, left: Math.max(0, i.left + +d) }] }); this.drawSheet(); } return; }
-      case "pastego": { const old = this.s.bar.items, list = this.pasted(form.get("text")).map((x) => { const i = old.find((o) => o.kind === x.kind && o.size === x.size && L.norm(o.name) === L.norm(x.name)); return i ? { ...i, ...x, id: i.id, left: L.round(i.left + x.left) } : x; }); if (!list.length) return; if (await this.send("items", { items: list })) { this.closeSheet(); this.toast(t("added", { n: list.length })); } return; }
+      case "pastego": { const list = L.merge(this.s.bar.items, this.pasted(form.get("text"))).map((x) => (this.cat.kinds[x.kind].u === "-" ? { ...x, left: 1 } : x)); if (!list.length) return; if (await this.send("items", { items: list })) { this.closeSheet(); this.toast(t("added", { n: list.length })); } return; }
       case "setsave": { const g = (k) => form.get(k); const settings = { name: g("name"), keeper: g("keeper"), language: g("language"), low: +g("low"), todo: g("todo"), scene: g("scene"), ai: g("ai"), menumate: !!g("menumate"), ...(this.s.links.menumate ? { pair: !!g("pair") } : {}), ...(g("unhide") ? { exclude: [] } : {}) }; if (await this.send("settings", { settings })) { this.closeSheet(); this.toast(t("saved")); } return; }
-      case "copy": { const text = JSON.stringify({ barmate: 1, saved: new Date().toISOString(), bar: this.s.bar }), box = this.shadowRoot.getElementById("bk"); box.value = text; box.select(); try { await navigator.clipboard.writeText(text); this.toast(t("copied")); } catch { document.execCommand?.("copy"); } return; }
+      case "copy": { const text = JSON.stringify({ barmate: 1, saved: new Date().toISOString(), bar: this.s.bar }), box = this.shadowRoot.getElementById("bk"); box.value = text; box.select(); try { await navigator.clipboard.writeText(text); } catch { document.execCommand?.("copy"); } return this.toast(t("copied")); }
       case "load": { const file = this.readBackup(this.shadowRoot.getElementById("bk").value); return file ? this.open({ type: "import", file }) : this.toast(t("e_backup")); }
       case "importadd": return this.import(s, true);
       case "importall": if (!s.sure) { s.sure = true; return this.drawSheet(); } return this.import(s, false);
       case "savefile": try { await this.backend.saveFile(); } catch (e) { this.fail(e); } return;
-      case "sign": this.open({ type: "settings" }); return this.shadowRoot.getElementById("sn").select();
+      case "sign": await this.send("refresh"); this.open({ type: "settings" }); return this.shadowRoot.getElementById("sn").select();
       case "wipe": if (s.sure !== "wipe") { s.sure = "wipe"; el.textContent = t("clear_sure"); return; } if (await this.send("clear")) this.closeSheet(); return;
     }
   }
   startGuide(d) {
     const r = this.recipe(d.id), p = L.plan(this.cat, this.items, r, d.n, d.prefer), find = (id) => this.items.find((i) => i.id === id);
     const list = steps(this.t, this.cat, r, p.lines, (x) => { const i = x.line?.items?.length && find(x.line.items[0]); return i && L.norm(i.name) !== L.norm(this.kind(i.kind)) ? i.name : ""; }, d.n);
-    this.lock(); this.open({ type: "guide", id: d.id, n: d.n, at: 0, steps: list, used: p.used, take: true, stars: this.s.bar.ratings[r.id]?.stars || 0, left: null });
+    this.open({ type: "guide", id: d.id, n: d.n, at: 0, steps: list, used: p.used, take: true, stars: this.s.bar.ratings[r.id]?.stars || 0, left: null }); this.lock();
   }
-  async lock() { try { this.wake = await navigator.wakeLock?.request("screen"); } catch { /* skærmen må gerne slukke */ } }
+  async lock() { try { const w = await navigator.wakeLock?.request("screen"); if (this.sheet?.type === "guide") this.wake = w; else w?.release(); } catch { /* skærmen må gerne slukke */ } }
   unlock() { this.wake?.release?.().catch(() => {}); this.wake = null; }
   startClock(s) { clearInterval(this.clock); s.left = s.steps[s.at].timer; const end = Date.now() + s.left * 1000; this.drawSheet(); this.clock = setInterval(() => { s.left = Math.max(0, Math.ceil((end - Date.now()) / 1000)); const b = this.$(".clock"); if (b) b.textContent = s.left || this.t("again"); if (!s.left) { clearInterval(this.clock); navigator.vibrate?.([120, 60, 120]); } }, 200); }
   async finish(s) {
-    if (s.busy) return; s.busy = true; const { t } = this, old = this.s.bar.ratings[s.id] || {}, take = s.take && s.used.length;
+    const { t } = this, old = this.s.bar.ratings[s.id] || {}, take = s.take && s.used.length;
     try {
       const photo = s.photo ? await this.backend.savePhoto(s.photo) : old.photo; if (s.photo) this.pics[photo] = s.photo;
       if (s.stars || photo) await this.backend.do("rate", { recipe: s.id, rating: { ...old, stars: s.stars, ...(photo ? { photo } : {}) } });
       const r = await this.backend.do("make", { recipe: s.id, servings: s.n, used: take ? s.used : [] });
-      this.u.sel = []; this.closeSheet(); this.toast(t(r?.kitchen_failed ? "mm_failed" : take ? "made" : "made_plain"), take && !s.used.some((x) => x.id.startsWith("mm-")));
-    } catch (e) { s.busy = false; this.fail(e); }
+      this.u.sel = []; this.closeSheet(); this.toast(t(r?.kitchen_failed ? "mm_failed" : take ? "made" : "made_plain"), take && !s.used.some((x) => x.id.startsWith("mm-")) ? r.log : null);
+    } catch (e) { this.fail(e); }
   }
-  editItem(item) { const cl = this.cat.kinds[item.kind].u === "cl"; this.open({ type: "item", item, lvl: cl ? L.level(item) : 1, count: cl ? L.bottles(this.cat, item) : item.left }); }
+  editItem(item) { const cl = this.cat.kinds[item.kind].u === "cl"; const lvl = cl ? L.level(item) : 1, count = cl ? L.bottles(this.cat, item) : item.left; this.open({ type: "item", item, lvl, count, was: { lvl: Math.round(lvl * 100), count, size: item.size, left: item.left } }); }
   readItem(s) {
-    const f = new FormData(this.shadowRoot.querySelector("form.item")), num = (x) => { const n = parseFloat(String(x ?? "").replace(",", ".")); return Number.isFinite(n) ? n : null; }, i = s.item;
+    const f = new FormData(this.shadowRoot.querySelector("form.item")), num = L.num, i = s.item;
     i.name = f.get("name"); const k = this.cat.kinds[i.kind];
     if (k.u === "cl") { i.size = Math.min(1000, Math.max(1, num(f.get("size")) || k.size)); s.count = Math.min(99, Math.max(0, Math.round(num(f.get("count")) ?? 1))); s.lvl = (num(f.get("lvl")) ?? 100) / 100; const p = num(f.get("price")); if (p != null && p >= 0) { if (p !== i.price) delete i.est; i.price = p; } else { delete i.price; delete i.est; } i.keep = !!f.get("keep"); const a = num(f.get("abv")); if (a != null && a >= 0 && a <= 96) i.abv = a; } else if (k.u === "stk") s.count = Math.min(999, Math.max(0, num(f.get("count")) ?? 1)); else s.count = f.get("there") ? 1 : 0;
   }
   async saveItem(s) {
     this.readItem(s); const i = s.item, k = this.cat.kinds[i.kind], name = i.name.trim(); if (!name) return this.toast(this.t("e_name"));
-    const out = { ...(i.id ? { id: i.id } : {}), name, kind: i.kind, size: k.u === "cl" ? i.size : 1, left: k.u === "cl" ? L.round(s.count ? (s.count - 1 + s.lvl) * i.size : 0) : s.count };
+    const w = s.was, same = w && w.count === s.count && w.lvl === Math.round(s.lvl * 100) && w.size === i.size; // er mængden ikke rørt, bevares den præcist
+    const out = { ...(i.id ? { id: i.id } : {}), name, kind: i.kind, size: k.u === "cl" ? i.size : 1, left: k.u === "cl" ? (same ? s.was.left : L.round(s.count ? (s.count - 1 + s.lvl) * i.size : 0)) : s.count };
     if (k.u === "cl" && i.price != null) { out.price = i.price; if (i.est) out.est = true; } if (k.u === "cl" && i.keep) out.keep = true; if (k.abv && i.abv != null) out.abv = i.abv;
     try { if (s.photo) { out.photo = await this.backend.savePhoto(s.photo); this.pics[out.photo] = s.photo; } else if (i.photo) out.photo = i.photo; } catch (e) { return this.fail(e); }
     if (await this.send("items", { items: [out] })) { this.closeSheet(); this.toast(this.t("saved")); }
   }
   async tick(kind) {
-    const k = this.cat.kinds[kind], have = this.s.bar.items.filter((i) => i.kind === kind && i.left > 0), old = this.s.bar.items.find((i) => i.kind === kind);
-    const items = have.length ? have.map((i) => ({ ...i, left: 0 })) : [old ? { ...old, left: k.u === "cl" ? old.size : 1 } : { name: this.kind(kind), kind, size: k.size, left: k.size }];
-    if (await this.send("items", { items })) this.drawSheet();
+    const k = this.cat.kinds[kind], mine = this.s.bar.items.filter((i) => i.kind === kind), have = mine.filter((i) => i.left > 0), old = mine[0];
+    // Standardvarer fjernes helt. En vare med eget navn, pris eller foto bliver stående som tom.
+    const plain = (i) => i.price == null && !i.photo && [k.da, k.en].some((n) => L.norm(n) === L.norm(i.name));
+    if (have.length) {
+      for (const i of have.filter(plain)) if (!(await this.send("remove", { what: "items", id: i.id }))) return;
+      const keep = have.filter((i) => !plain(i)).map((i) => ({ ...i, left: 0 })); if (keep.length && !(await this.send("items", { items: keep }))) return;
+    } else if (!(await this.send("items", { items: [old ? { ...old, left: k.u === "cl" ? old.size : 1 } : { name: this.kind(kind), kind, size: k.size, left: k.size }] }))) return;
+    this.drawSheet();
   }
   pasted(text) { return String(text).split(/\n|;/).map((l) => L.parseLine(this.cat, l)).filter(Boolean).slice(0, 200); }
   input(e) {
     const el = e.target, { u, t } = this;
-    if (el.id === "q") { u.q = el.value; return this.render(); }
+    if (el.id === "q") { u.q = el.value; return e.isComposing ? undefined : this.render(); }
     if (el.id === "ww") u.wishWho = el.value; if (el.id === "wt") u.wishText = el.value;
     if (el.id === "il") { this.sheet.lvl = el.value / 100; this.shadowRoot.getElementById("lvo").textContent = `${el.value} %`; const p = this.$(".item .pic"); if (p && !p.querySelector("img")) p.innerHTML = A.thing(this.cat.kinds[this.sheet.item.kind], { ...this.sheet.item, left: this.sheet.lvl * this.sheet.item.size }); }
     if (el.id === "pt") { const list = this.pasted(el.value), odd = list.filter((i) => i.kind === "other").map((i) => i.name), b = this.shadowRoot.getElementById("pb"); this.sheet.text = el.value; b.disabled = !list.length; b.textContent = t("paste_go", { n: list.length }); this.shadowRoot.getElementById("pw").textContent = odd.length ? t("paste_unsure", { x: odd.slice(0, 6).join(", ") }) : ""; }
@@ -492,6 +515,7 @@ class BarMatePanel extends Base {
 // Et lille kort til dashboardet: bartenderen, hvad der kan laves, og et forslag
 class BarMateCard extends Base {
   setConfig(config) { this.config = config || {}; }
+  waiting() { this.shadowRoot.innerHTML = `<ha-card style="padding:16px">${this.t("lost")}</ha-card>`; }
   static getStubConfig() { return {}; }
   getCardSize() { return 3; }
   getGridOptions() { return { columns: 12, min_columns: 6, rows: "auto" }; }

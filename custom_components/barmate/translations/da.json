@@ -80,6 +80,30 @@
           "description": "Navnet på retten."
         }
       }
+    },
+    "use_bottle": {
+      "name": "Brug en flaske",
+      "description": "Trækker fra en flaske på hylden, uden at det er en drink.",
+      "fields": {
+        "bottle": {
+          "name": "Flaske",
+          "description": "Navnet på flasken."
+        },
+        "cl": {
+          "name": "Mængde",
+          "description": "Hvor meget i cl. Er feltet tomt, bruges resten af den åbne flaske."
+        }
+      }
+    },
+    "put_back": {
+      "name": "Sæt tilbage",
+      "description": "Fortryder, at en flaske blev brugt.",
+      "fields": {
+        "log": {
+          "name": "Kvittering",
+          "description": "Værdien log fra handlingen Brug en flaske."
+        }
+      }
     }
   },
   "exceptions": {
@@ -97,6 +121,15 @@
     },
     "invalid": {
       "message": "Det kunne BarMate ikke bruge."
+    },
+    "bottle": {
+      "message": "Den flaske står ikke i baren."
+    },
+    "locked": {
+      "message": "Den flaske må ikke røres."
+    },
+    "empty": {
+      "message": "Den flaske er tom."
     }
   }
 }

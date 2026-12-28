@@ -73,13 +73,14 @@ def _json(answer: Any) -> dict[str, Any]:
         return answer
     text = re.sub(r"<think>.*?</think>", "", str(answer or ""), flags=re.DOTALL)
     start = text.find("{")
-    if start < 0:
-        raise ScanError("answer")
-    try:
-        data, _ = json.JSONDecoder().raw_decode(text[start:])
-    except ValueError as err:
-        raise ScanError("answer") from err
-    return data
+    while start >= 0:  # der kan stå en krøllet parentes i teksten før selve svaret
+        try:
+            data, _ = json.JSONDecoder().raw_decode(text[start:])
+        except ValueError:
+            start = text.find("{", start + 1)
+        else:
+            return data
+    raise ScanError("answer")
 
 
 def _bottle(catalog: dict[str, Any], row: Any) -> dict[str, Any] | None:

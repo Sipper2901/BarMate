@@ -5,33 +5,35 @@ const LETTER = /[\p{L}\p{N}]/u;
 const NOT_REQUIRED = ["gar", "opt"];
 export const required = (ing) => !NOT_REQUIRED.includes(ing[2]) && ing[0] !== "water";
 
-// Længste ord fra kataloget, der står som et helt ord (eller starten af et) i navnet.
+// Længste ord fra kataloget, der står som et helt ord (eller starten af et) i navnet. Spiritus vinder over frugt og juice.
 export function guess(cat, name) {
   const text = norm(name);
   let best = null, size = 0;
   for (const [key, kind] of Object.entries(cat.kinds)) for (const word of kind.syn) {
-    if (word.length <= size) continue;
+    const weight = word.length + (["spirit", "liqueur", "wine"].includes(kind.g) ? 100 : 0); if (weight <= size) continue;
     for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1)) {
       const before = at ? text[at - 1] : " ", after = text[at + word.length] || " ";
       if (LETTER.test(before) || (word.length < 5 && LETTER.test(after))) continue;
-      best = key; size = word.length; break;
+      best = key; size = weight; break;
     }
   }
   return best;
 }
 
-const num = (s) => parseFloat(s.replace(",", "."));
+// "1.299,95" er tusind på dansk, "0.7" er et komma. Punktum efterfulgt af præcis tre cifre er tusinder.
+export const num = (s) => { const x = String(s ?? "").trim().replace(/\s/g, ""), n = parseFloat((/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(x) ? x.replace(/\./g, "") : x).replace(",", ".")); return Number.isFinite(n) ? n : null; };
 const PARTS = { "½": 0.5, "¼": 0.25, "¾": 0.75 };
 // "3 x Aperol 70 cl, ½ tilbage, 129 kr" bliver til en flaske på hylden
 export function parseLine(cat, line) {
   let text = line.replace(/^[\s•*-]+/, "").trim(), count = 1, open = 1, size = null, price = null, abv = null;
   if (!text) return null;
   const take = (re, fn) => { text = text.replace(re, (...m) => { fn(m); return " "; }); };
-  take(/^(\d{1,2})\s*(?:x|×|stk\.?)\s+/i, (m) => { count = +m[1]; });
+  take(/^(\d{1,2})\s*(?:x|×|stk\.?|flasker?|bottles?|dåser?|cans?)\s+/i, (m) => { count = +m[1]; });
+  take(/\s(?:x|×)\s*(\d{1,2})$/i, (m) => { count = +m[1]; });
   take(/[,;]?\s*(½|¼|¾|1\/2|1\/4|3\/4|\d{1,3}\s*%)\s*(?:tilbage|left|fuld|full)/i, (m) => {
     open = PARTS[m[1]] ?? ({ "1/2": 0.5, "1/4": 0.25, "3/4": 0.75 })[m[1]] ?? Math.min(100, parseInt(m[1], 10)) / 100;
   });
-  take(/[,;]?\s*(\d{1,5}(?:[.,]\d{1,2})?)\s*(?:kr\.?|dkk)(?![\p{L}])/iu, (m) => { price = num(m[1]); });
+  take(/[,;]?\s*(?<![\d.,])((?:\d{1,3}(?:\.\d{3})+|\d{1,6})(?:,\d{1,2}|\.\d{1,2}(?!\d))?)\s*(?:,-\s*)?(?:kr\.?|dkk|,-)(?![\p{L}])/iu, (m) => { price = num(m[1]); });
   take(/[,;]?\s*(\d{1,2}(?:[.,]\d)?)\s*%/, (m) => { abv = num(m[1]); });
   take(/[,;]?\s*(\d{1,4}(?:[.,]\d{1,2})?)\s*(cl|ml|l|liter|litre)(?![\p{L}])/iu, (m) => {
     const u = m[2].toLowerCase(); size = num(m[1]) * (u === "ml" ? 0.1 : u === "cl" ? 1 : 100);
@@ -53,6 +55,18 @@ export const round = (n) => Math.round(n * 100) / 100;
 export const bottles = (cat, it) => cat.kinds[it.kind]?.u === "cl" ? Math.ceil(round(it.left / it.size)) : it.left > 0 ? 1 : 0;
 // Hvor fuld den åbne flaske er, fra 0 til 1
 export const level = (it) => { if (it.left <= 0) return 0; const f = round(it.left / it.size) % 1; return f < 0.005 ? 1 : f; };
+// En liste lægges oven i det, der står på hylden, i stedet for at blive til dubletter
+export function merge(items, list) {
+  const out = [], same = (a, b) => a.kind === b.kind && a.size === b.size && norm(a.name) === norm(b.name);
+  for (const x of list) {
+    const at = out.findIndex((o) => same(o, x)), old = at >= 0 ? out[at] : items.find((o) => same(o, x) && !o.id.startsWith("mm-"));
+    if (!old) { out.push({ ...x }); continue; }
+    const row = { ...old, ...x, left: round(old.left + x.left) }; if (old.id) row.id = old.id;
+    if (x.price != null && !x.est) delete row.est; else if (old.price != null && !old.est) { row.price = old.price; delete row.est; } // egen pris vinder over et skøn
+    if (at >= 0) out[at] = row; else out.push(row);
+  }
+  return out;
+}
 export const isLow = (cat, it, limit = 25) => cat.kinds[it.kind]?.u === "cl" ? it.left <= (it.size * limit) / 100 : it.left <= 0;
 
 // Fordel én ingrediens på det, der står på hylden. Åbne flasker bruges først.
@@ -182,8 +196,8 @@ export const mixRecipe = (cat, mix, how, id, name) => {
   const fizz = (k) => cat.kinds[k].fizz, unit = { mint: "leaf", basil: "leaf", ginger: "slice", sugar: "tsp", honey: "tsp", bitters: "dash", cinnamon: "stk", cherry: "stk", olive: "stk", salt: "pinch", coffee: "cl", hot_sauce: "dash" };
   const list = mix.filter((m) => m[1] > 0 && m[0] !== "ice").sort((a, b) => !!fizz(a[0]) - !!fizz(b[0]));
   const total = list.reduce((s, m) => s + cl(cat, m[0], m[1]), 0);
-  return { id, name, own: true, glass: total > 13 ? "high" : how.shake ? "martini" : "low", how: how.shake ? "shake" : how.stir ? "stir" : "build", col: blend(cat, mix), tags: [],
-    ing: list.map(([k, a]) => cat.kinds[k].u === "-" ? [k, a, "", unit[k] || "stk"] : fizz(k) ? [k, round(a), "top"] : [k, round(a)]) };
+  return { id, name, own: true, glass: total > 13 ? "high" : how.shake ? "martini" : "low", how: how.shake ? "shake" : how.stir ? "stir" : "build", col: blend(cat, mix), tags: [...(list.some(([k]) => cat.kinds[k].abv) ? [] : ["zero"]), ...(list.some(([k]) => fizz(k)) ? ["bubbly"] : [])],
+    ing: list.map(([k, a]) => cat.kinds[k].u === "-" ? [k, k === "coffee" ? a * 4 : a, "", unit[k] || "stk"] : fizz(k) ? [k, round(a), "top"] : [k, round(a)]) };
 };
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 export function blend(cat, mix) {
@@ -194,7 +208,7 @@ export function blend(cat, mix) {
 
 // ---- Ønsker ----
 const TAGS = {
-  fresh: "frisk friskt friske forfriskende sommer sommerlig sommerligt let lette fresh refreshing summer crisp", sweet: "sød sødt søde sweet", sour: "sur surt sure syrlig syrligt citrus sour tart", bitter: "bitter bittert bitre",
+  fresh: "frisk friskt friske forfriskende sommer sommerlig sommerligt let lette fresh refreshing summer crisp", sweet: "sød sødt søde sweet", sour: "sur surt syrlig syrligt citrus sour tart", bitter: "bitter bittert bitre",
   strong: "stærk stærkt stærke kraftig kraftigt strong stiff", creamy: "cremet cremede flødeagtig creamy", coffee: "kaffe espresso coffee", hot: "varm varmt varme hot warm", winter: "vinter jul winter christmas", tropical: "tropisk tropiske tiki eksotisk tropical exotic",
   bubbly: "bobler boblende brus bubbles bubbly fizzy sparkling", long: "lang høj tall long", shot: "shot shots", dessert: "dessert desserten", classic: "klassiker klassisk klassiske classic", party: "fest festlig party", light: "svag svagt mild mildt light weak low",
 };
@@ -205,7 +219,7 @@ const NO = ["ikke", "uden", "ingen", "not", "no", "without"], SKIP = ["for", "to
 export function understand(cat, text) {
   const want = { tags: [], not: [], kinds: [], avoid: [], zero: false, name: norm(text) };
   let t = ` ${norm(text).replace(/[.,;:!?()"]/g, " , ")} `;
-  t = t.replace(/ (uden|ingen|ikke|without|no) (alkohol|alcohol) | (alkoholfri|alkoholfrit|alcohol-free|non-alcoholic|virgin|mocktail|mocktails) /g, () => { want.zero = true; return " , "; });
+  t = t.replace(/ (uden|ingen|ikke|without|no) (alkohol|alcohol|spiritus|sprut|booze) | (alkoholfri|alkoholfrit|alcohol-free|non-alcoholic|virgin|mocktail|mocktails) /g, () => { want.zero = true; return " , "; });
   let no = 0;
   for (const w of t.trim().split(/\s+/)) {
     if (w === "," || w === "og" || w === "and" || w === "men" || w === "but" || w === "med" || w === "with") { if (!["og", "and"].includes(w)) no = 0; continue; }
@@ -236,9 +250,18 @@ export function suggest(cat, items, recipes, texts, max = 3, canOnly = true) {
   return recipes.map((r) => { const f = wants.map((w) => fit(cat, r, w)); return { r, s: Math.min(...f) * 2 + f.reduce((a, b) => a + b, 0), bad: Math.min(...f) <= -8, p: plan(cat, items, r) }; })
     .filter((x) => !x.bad && (!canOnly || x.p.ok)).sort((a, b) => (b.p.ok - a.p.ok) * 4 + b.s - a.s || a.p.missing.length - b.p.missing.length || (a.r.id < b.r.id ? -1 : 1)).slice(0, max);
 }
+// "=ost" er kun hele ordet, "*bøf" også sidst i et ord, ellers skal ordet starte sådan
+export function says(text, word) {
+  const mode = "=*".includes(word[0]) ? word[0] : "", plain = mode ? word.slice(1) : word;
+  for (let at = text.indexOf(plain); at >= 0; at = text.indexOf(plain, at + 1)) {
+    const start = !at || !LETTER.test(text[at - 1]), end = at + plain.length, whole = end === text.length || !LETTER.test(text[end]);
+    if (mode === "*" || (start && (!mode || whole))) return true;
+  }
+  return false;
+}
 // Hvad passer til maden? Kun det, der står på hylden og må bruges. bar.py svarer det samme.
 export function pairFood(cat, items, recipes, dish, max = 2) {
-  const d = norm(dish), rule = d && cat.food.find((f) => f.words.some((w) => d.includes(w)));
+  const d = norm(dish), rule = d && cat.food.find((f) => f.words.some((w) => says(d, w)));
   if (!rule) return null;
   const free = items.filter((i) => i.left > 0 && !i.keep && !i.id.startsWith("mm-"));
   const bottle = rule.kinds.map((k) => free.filter((i) => i.kind === k).sort((a, b) => a.left / a.size - b.left / b.size || (a.id < b.id ? -1 : 1))[0]).find(Boolean) || null;

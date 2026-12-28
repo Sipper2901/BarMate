@@ -5,7 +5,7 @@ export const amountText = (t, cat, ing, servings = 1) => {
   const [kind, amount, , unit] = ing, k = cat.kinds[kind], v = amount * servings, f = (n) => n.toLocaleString(t.lang === "da" ? "da-DK" : "en-GB", { maximumFractionDigits: 2 });
   if (unit && unit !== "cl") return t(`u_${unit}`, { n: f(v) });
   if (kind === "water" || k?.u === "cl" || unit === "cl") return t("u_cl", { n: f(v) });
-  if (v < 0.2) return t("u_part");
+  if (amount <= 0.2) return t("u_slice", { n: f(Math.max(1, Math.round(v * 10))) }); // en tiendedel frugt er en skive
   const whole = Math.floor(v), part = { 0.25: "¼", 0.5: "½", 0.75: "¾" }[Math.round((v - whole) * 100) / 100];
   return part ? `${whole || ""}${part}` : f(v);
 };

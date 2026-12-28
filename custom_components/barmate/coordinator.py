@@ -6,7 +6,9 @@ import random
 from collections.abc import Callable
 from typing import Any
 
+import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EVENT_SERVICE_REGISTERED, EVENT_SERVICE_REMOVED
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -47,6 +49,7 @@ class BarMate:
         self._photo_store: Store[dict[str, str]] = Store(hass, STORAGE_VERSION, PHOTO_KEY)
         self._pantry: str | None = None
         self._stop_pantry: Callable[[], None] | None = None
+        self._ready: list[dict[str, Any]] | None = None
 
     async def load(self) -> None:
         stored = await self._store.async_load()
@@ -60,6 +63,8 @@ class BarMate:
         self.entry.async_on_unload(
             self.hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, self._registry_changed)
         )
+        for event in (EVENT_SERVICE_REGISTERED, EVENT_SERVICE_REMOVED):
+            self.entry.async_on_unload(self.hass.bus.async_listen(event, self._service_changed))
         self.entry.async_on_unload(self._forget_pantry)
 
     def _used_photos(self) -> set[str]:
@@ -72,7 +77,14 @@ class BarMate:
 
     @callback
     def tell(self) -> None:
+        self._ready = None
         async_dispatcher_send(self.hass, SIGNAL)
+
+    def ready(self) -> list[dict[str, Any]]:
+        """Drinks, der kan laves nu. Regnes kun ud igen, når noget er ændret."""
+        if self._ready is None:
+            self._ready = self.bar.can_make(self.extra)
+        return self._ready
 
     # ---- MenuMate ----
 
@@ -99,8 +111,20 @@ class BarMate:
 
     @callback
     def _registry_changed(self, event: Event[Any]) -> None:
+        # Der kan komme tusindvis af de her under opstart, så kun MenuMates egne undersøges
+        entity_id = event.data["entity_id"]
+        entity = er.async_get(self.hass).async_get(entity_id)
+        known = self._pantry in (entity_id, event.data.get("old_entity_id"))
+        if not known and (entity is None or entity.platform != MENUMATE):
+            return
         if self._find_pantry() != self._pantry:
             self.watch_menumate()
+            self.tell()
+
+    @callback
+    def _service_changed(self, event: Event[Any]) -> None:
+        """MenuMate er startet eller stoppet, så indkøbslisten kan være kommet eller gået."""
+        if (event.data["domain"], event.data["service"]) == (MENUMATE, "add_shopping_item"):
             self.tell()
 
     @callback
@@ -194,6 +218,7 @@ class BarMate:
             used = plan["used"]
         kitchen = {i["id"]: i for i in self.extra}
         other = self.bar.made(recipe, servings, used, dt_util.now().isoformat(timespec="seconds"))
+        log = self.bar.data["log"][-1]["id"]
         await self.changed()
         failed = False
         for use in other:
@@ -205,12 +230,12 @@ class BarMate:
                 await self.hass.services.async_call(
                     MENUMATE, "update_pantry_item", change, blocking=True
                 )
-            except HomeAssistantError:
+            except (HomeAssistantError, vol.Invalid):
                 failed = True  # drinken er lavet, selv om MenuMate ikke svarer
         self.hass.bus.async_fire(
             EVENT_DRINK_MADE, {"recipe": recipe, "name": drink["name"], "servings": servings}
         )
-        return {"kitchen_failed": failed}
+        return {"kitchen_failed": failed, "log": log}
 
     async def add_wish(self, row: dict[str, Any]) -> dict[str, Any]:
         wish = self.bar.wish(row)
@@ -220,7 +245,7 @@ class BarMate:
 
     def spin(self) -> dict[str, Any]:
         """En tilfældig drink, der kan laves nu. Ikke en af de tre seneste, hvis der er andre."""
-        ready = self.bar.can_make(self.extra)
+        ready = self.ready()
         if not ready:
             raise BarError("missing")
         recent = {row["recipe"] for row in self.bar.data["log"][-3:]}
@@ -249,6 +274,9 @@ class BarMate:
     async def save_photo(self, key: str, image: str) -> None:
         if len(image) > MAX_PHOTO or not image.startswith("data:image/jpeg;base64,/9j/"):
             raise BarError("photo")
+        if len(self.photos) >= MAX_PHOTOS:  # ryd op efter slettede flasker, før der siges nej
+            used = self._used_photos()
+            self.photos = {k: photo for k, photo in self.photos.items() if k in used}
         if len(self.photos) >= MAX_PHOTOS:
             raise BarError("full")
         self.photos[key] = image
