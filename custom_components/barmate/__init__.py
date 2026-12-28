@@ -71,6 +71,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BarMateEntry) -> bool:
     entry.async_on_unload(lambda: frontend.remove_extra_js_url(hass, url))
     hass.data[DOMAIN]["mate"] = mate
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    mate.join()
     mate.tell()  # skærme, der allerede er åbne, får baren nu
     return True
 

@@ -86,6 +86,13 @@ BarMate virker alene. Har du de andre, finder de selv hinanden.
 
 - Giv kontakten *BarMate Bar* et område, og sæt den ind i 3D-huset. Når du tænder den, åbner baren og starter den scene, du har valgt.
 
+## Sammen med de andre Mate-apps
+
+- 📦 **[PostMate](https://github.com/Sipper2901/PostMate):** Er der en flaske i pakken, åbner BarMate med navnet udfyldt. Gæsternes bestillinger, der venter, står i dagens overblik.
+- 🛒 **[MenuMate](https://github.com/Sipper2901/MenuMate):** Næsten tomme flasker kan selv komme på indkøbslisten. Slå det til under indstillinger.
+
+Du behøver ikke de andre apps. Er en af dem ikke installeret, vises det, der hører til den, slet ikke.
+
 ## Installation
 
 1. Åbn Marketplace (tidligere HACS) i Home Assistant, tryk på de tre prikker, og vælg **Brugerdefinerede repositories**.

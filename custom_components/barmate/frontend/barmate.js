@@ -57,7 +57,7 @@ class Base extends HTMLElement {
     this.stop(); const run = (this.run = {}); // en ny start afløser altid den gamle, så der kun er én forbindelse
     try {
       this.cat = await loadCatalog(); if (this.run !== run) return;
-      const un = await this.backend.subscribe((s) => { if (this.run !== run) return; const old = this.s; this.s = s; this.wantPhotos(); this.render(); if (old) this.arrived?.(old.bar.wishes); });
+      const un = await this.backend.subscribe((s) => { if (this.run !== run) return; const old = this.s; this.s = s; this.wantPhotos(); this.render(); if (old) this.arrived?.(old.bar.wishes); else this._parcel?.(); });
       if (this.run !== run) return void Promise.resolve(un()).catch(() => {});
       this.unsub = un; this.unready = this.backend.onReady?.(() => this.start());
     } catch { if (this.run !== run) return; if (!this.s) this.waiting(); this.retry = setTimeout(() => this.start(), 4000); }
@@ -106,7 +106,13 @@ class BarMatePanel extends Base {
     root.addEventListener("contextmenu", (e) => { if (e.target.closest?.("[data-hold]")) e.preventDefault(); });
     root.addEventListener("keydown", (e) => { if (e.key === "Escape" && this.sheet) this.closeSheet(); });
     // En besked på telefonen åbner /barmate#board, også når baren allerede er åben
-    this._place = () => { if (location.hash === "#board" && this.u.view !== "board") { this.closeSheet(); this.u.view = "board"; this.boardMode(true); this.render(); } };
+    this._place = () => { if (location.hash === "#board" && this.u.view !== "board") { this.closeSheet(); this.u.view = "board"; this.boardMode(true); this.render(); } this._parcel?.(); };
+    // En flaske fra en pakke i PostMate: /barmate?new=Campari
+    this._parcel = () => {
+      const ask = this.s && location.pathname.startsWith("/barmate") && new URLSearchParams(location.search);
+      if (!ask || !ask.has("new")) return;
+      history.replaceState(history.state, "", location.pathname); this.open({ type: "add", shelf: "bottles", name: ask.get("new").slice(0, 80) });
+    };
     this._awake = () => { if (!document.hidden) this.awake(); };
     this._lost = () => this.release(); this.main = this.$("main");
   }
@@ -455,7 +461,7 @@ class BarMatePanel extends Base {
   plain(n) { return String(n).replace(".", this.t.lang === "da" ? "," : "."); }
   s_add(s) {
     const { t } = this;
-    if (s.shelf === "bottles") return `<h2>${t("add_bottle")}</h2><div class="scanbox">${this.fileBtn("scan", t(s.busy ? "scanning" : "scan"))}<p class="hint">${t("scan_hint")}</p><button class="btn alt" data-a="code">${t("code_scan")}</button></div><form data-a="addname" class="form"><label class="wide">${t("name")}<input id="an" name="name" maxlength="80" placeholder="Tanqueray, Aperol, Baileys…" autocomplete="off" required></label><button class="btn big">${t("next")}</button></form><div class="acts end"><button class="btn ghost" data-a="paste">${t("paste")}</button></div>`;
+    if (s.shelf === "bottles") return `<h2>${t("add_bottle")}</h2><div class="scanbox">${this.fileBtn("scan", t(s.busy ? "scanning" : "scan"))}<p class="hint">${t("scan_hint")}</p><button class="btn alt" data-a="code">${t("code_scan")}</button></div><form data-a="addname" class="form"><label class="wide">${t("name")}<input id="an" name="name" maxlength="80" value="${esc(s.name || "")}" placeholder="Tanqueray, Aperol, Baileys…" autocomplete="off" required></label><button class="btn big">${t("next")}</button></form><div class="acts end"><button class="btn ghost" data-a="paste">${t("paste")}</button></div>`;
     const g = s.shelf === "mixers" ? "mixer" : "fresh", mine = this.s.bar.items;
     return `<h2>${t(s.shelf === "mixers" ? "add_mixer" : "add_fresh")}</h2><p class="hint">${t("tick")}</p><div class="ticks">${Object.entries(this.cat.kinds).filter(([, k]) => k.g === g).map(([key, k]) => { const have = mine.filter((i) => i.kind === key && i.left > 0), n = have.reduce((a, i) => a + i.left, 0); return `<div class="tickw"><button class="tile${have.length ? " sel" : ""}" data-a="tick" data-v="${key}" aria-pressed="${!!have.length}"><span class="art">${A.thing(k)}</span><span class="nm">${esc(this.kind(key))}</span></button>${k.u === "stk" && n ? `<span class="count"><button class="round s" data-a="one" data-v="${key}:-1" aria-label="${t("less")}">${icon("minus")}</button><b>${this.nf(n)}</b><button class="round s" data-a="one" data-v="${key}:1" aria-label="${t("more")}">${icon("plus")}</button></span>` : ""}</div>`; }).join("")}</div><div class="acts end"><button class="btn big" data-a="close">${t("done")}</button></div>`;
   }
@@ -714,8 +720,17 @@ class BarMateCard extends Base {
     this.shadowRoot.querySelector("ha-card").onclick = () => { history.pushState(null, "", "/barmate"); window.dispatchEvent(new CustomEvent("location-changed", { bubbles: true, composed: true })); };
   }
 }
-if (!customElements.get("barmate-panel")) {
-  customElements.define("barmate-panel", BarMatePanel); customElements.define("barmate-card", BarMateCard);
-  (window.customCards ||= []).push({ type: "barmate-card", name: "BarMate", description: "Your home bar / Din hjemmebar" });
-}
+const register = () => {
+  if (customElements.get("barmate-panel")) return;
+  customElements.define("barmate-panel", BarMatePanel);
+  customElements.define("barmate-card", BarMateCard);
+};
+// Home Assistant skifter sin liste over elementer ud, mens siden starter. Et kort, der melder sig
+// før det, er væk igen ("Konfigurationsfejl"), så vi venter, til siden er klar.
+const ready = (left) => {
+  if (!customElements.get("home-assistant") && left > 0) setTimeout(ready, 40, left - 1);
+  else register();
+};
+ready(250);
+(window.customCards ||= []).push({ type: "barmate-card", name: "BarMate", description: "Your home bar / Din hjemmebar" });
 export { BarMatePanel, loadCatalog, VIEWS };
