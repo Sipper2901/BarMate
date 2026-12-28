@@ -11,6 +11,7 @@ import math
 import re
 import secrets
 import unicodedata
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,7 @@ METHODS = ("shake", "stir", "build", "hot", "layer")
 ROLES = ("", "mud", "top", "gar", "opt", "float", "sink", "hot")
 UNITS = ("", "leaf", "slice", "tsp", "dash", "stk", "pinch", "cl", "rim", "sprig")
 COLOUR = re.compile(r"^#[0-9a-fA-F]{6}\Z")
+DAY = re.compile(r"^\d{4}-\d{2}-\d{2}\Z")
 KEY = re.compile(r"^[A-Za-z0-9_-]{1,40}\Z")
 
 ENTITIES = {"todo": ("todo",), "scene": ("scene", "script"), "ai": ("ai_task",)}
@@ -37,6 +39,7 @@ DEFAULTS: dict[str, Any] = {
     "low": 25,
     "menumate": True,
     "pair": False,
+    "voice": True,
     "todo": "",
     "scene": "",
     "ai": "",
@@ -108,6 +111,16 @@ def _number(value: Any, low: float, high: float, what: str) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float) or not low <= value <= high:
         raise BarError(what)
     return round(float(value), 2)
+
+
+def _day(value: Any) -> str:
+    """En dato som 2026-12-28."""
+    if not isinstance(value, str) or not DAY.match(value):
+        raise BarError("opened")
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError as err:
+        raise BarError("opened") from err
 
 
 def _key(value: Any, what: str) -> str:
@@ -187,6 +200,8 @@ class Bar:
             item["abv"] = _number(row["abv"], 0, 96, "abv")
         if row.get("photo"):
             item["photo"] = _key(row["photo"], "photo")
+        if row.get("opened"):
+            item["opened"] = _day(row["opened"])
         if row.get("keep") is True:
             item["keep"] = True  # må ikke røres: tæller med på hylden, men bruges aldrig
         if row.get("est") is True and "price" in item:
@@ -236,6 +251,8 @@ class Bar:
         }
         if row.get("recipe"):
             out["recipe"] = _key(row["recipe"], "recipe")
+        if row.get("order") is True:
+            out["order"] = True  # bestilt af en gæst og ikke lavet endnu
         return out
 
     @staticmethod
@@ -267,6 +284,7 @@ class Bar:
             "low": int(_number(row.get("low", 25), 5, 90, "low")),
             "menumate": bool(row.get("menumate", True)),
             "pair": bool(row.get("pair", False)),
+            "voice": bool(row.get("voice", True)),
             "todo": _text(row.get("todo"), 255, "todo", required=False),
             "scene": _text(row.get("scene"), 255, "scene", required=False),
             "ai": _text(row.get("ai"), 255, "ai", required=False),
@@ -287,11 +305,33 @@ class Bar:
             raise BarError("full")
         rows.append(row)
 
-    def save_items(self, items: list[dict[str, Any]]) -> list[str]:
+    def _pour(self, item: dict[str, Any], left: float, day: str) -> None:
+        """Sæt mængden, og husk, hvornår den åbne flaske blev åbnet."""
+        before, item["left"] = item["left"], round(max(0, left), 2)
+        self._opened(item, before, day)
+
+    def _opened(self, item: dict[str, Any], before: float, day: str) -> None:
+        size, after = item["size"], item["left"]
+        if self.kinds[item["kind"]]["u"] != "cl" or not round(after % size, 2):
+            item.pop("opened", None)  # ingen flaske er åben
+        elif (
+            DAY.match(day)
+            and after < before
+            and (not round(before % size, 2) or math.ceil(after / size) < math.ceil(before / size))
+        ):
+            item["opened"] = day
+
+    def save_items(self, items: list[dict[str, Any]], day: str = "") -> list[str]:
         """Gem flere ting på én gang. Er én af dem forkert, gemmes ingen."""
         rows, saved = list(self.data["items"]), []
         for raw in items:
             item = self._item(raw)
+            old = next((i for i in rows if i["id"] == item["id"]), None)
+            # Har nogen selv skrevet en ny dato, gælder den
+            if old and day and item.get("opened") in (None, old.get("opened")):
+                self._opened(item, old["left"], day)
+            elif self.kinds[item["kind"]]["u"] != "cl" or not round(item["left"] % item["size"], 2):
+                item.pop("opened", None)
             self._put(rows, item, MAX_ITEMS)
             saved.append(item["id"])
         self.data["items"] = rows
@@ -322,6 +362,16 @@ class Bar:
         wish = self._wish(row)
         self._put(self.data["wishes"], wish, MAX_LIST)
         return wish
+
+    def orders(self) -> list[dict[str, Any]]:
+        return [w for w in self.data["wishes"] if w.get("order")]
+
+    def served(self, recipe: str, servings: int) -> list[str]:
+        """Drinken er lavet, så de ældste bestillinger på den er klar."""
+        rows = [w for w in self.orders() if w.get("recipe") == recipe][:servings]
+        for row in rows:
+            self.data["wishes"].remove(row)
+        return [row["id"] for row in rows]
 
     def settings(self, row: dict[str, Any]) -> None:
         self.data["settings"] = self._settings({**self.data["settings"], **row})
@@ -384,7 +434,7 @@ class Bar:
         for key, amount in checked:
             if (item := mine.get(key)) is not None:
                 taken = round(min(amount, item["left"]), 2)
-                item["left"] = round(item["left"] - taken, 2)
+                self._pour(item, item["left"] - taken, when[:10])
                 done.append({"id": key, "amt": taken})
             elif key.startswith("mm-"):
                 other.append({"id": key, "amt": amount})
@@ -410,7 +460,7 @@ class Bar:
         if amount is None:
             amount = self.open_left(item)
         taken = round(min(_number(amount, 0.1, 10_000, "amount"), item["left"]), 2)
-        item["left"] = round(item["left"] - taken, 2)
+        self._pour(item, item["left"] - taken, when[:10])
         log = {
             "id": new_id(),
             "recipe": BOTTLE,
@@ -446,7 +496,7 @@ class Bar:
         mine = {item["id"]: item for item in self.data["items"]}
         for use in row["used"]:
             if (item := mine.get(use["id"])) is not None:
-                item["left"] = round(item["left"] + use["amt"], 2)
+                self._pour(item, item["left"] + use["amt"], "")
 
     # ---- opslag ----
 
@@ -562,6 +612,16 @@ class Bar:
         """Hvad der er i den åbne flaske. Er ingen åben, er det en hel."""
         rest = round(item["left"] % item["size"], 2)
         return rest or min(item["left"], item["size"])
+
+    def drink_first(self, today: date) -> list[tuple[dict[str, Any], int]]:
+        """Åbne flasker og antal dage. Det, der taber smagen hurtigst, kommer først."""
+        rows = []
+        for item in self.data["items"]:
+            if item.get("keep") or item["left"] <= 0 or "opened" not in item:
+                continue
+            days = max(0, (today - date.fromisoformat(item["opened"])).days)
+            rows.append((-days / self.kinds[item["kind"]].get("life", 365), item["id"], item, days))
+        return [(item, days) for _, _, item, days in sorted(rows, key=lambda r: r[:2])]
 
     def pair_food(
         self, dish: str, extra: list[dict[str, Any]] | None = None

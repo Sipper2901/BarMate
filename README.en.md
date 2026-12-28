@@ -39,6 +39,14 @@
 
 🛒 **Buy next.** See which bottle unlocks the most new drinks.
 
+📱 **Guest menu.** Guests scan a QR code and order from their own phone without logging in. They are told when the drink is ready.
+
+🎉 **Plan a party.** Choose the number of guests and drinks. BarMate works out what is missing and puts it on the shopping list.
+
+⏳ **Drink first.** BarMate remembers when a bottle was opened and suggests drinks for the ones that lose their taste first.
+
+🎙️ **Talk to the bar.** Ask Home Assistant's Assist: *What can I make at the bar?*, *Which wine goes with salmon?*, *How do I make a Negroni at the bar?*, *What should we drink first?* or *Spin the drinks wheel*.
+
 <table><tr><td width="50%"><img src="docs/img/drinks-en.webp" width="100%" alt="Drinks you can make now"></td><td width="50%"><img src="docs/img/trin-en.webp" width="100%" alt="Step by step"></td></tr><tr><td><img src="docs/img/bland-en.webp" width="100%" alt="Mix your own"></td><td><img src="docs/img/hjul-en.webp" width="100%" alt="The wheel"></td></tr></table>
 
 ## With MenuMate and RoomMate
@@ -73,6 +81,15 @@ Gordon's Gin 70 cl, 1/2 left
 Orange juice 1 l
 ```
 
+## The guest menu
+
+It is off until an administrator turns it on under **Wishes → Guest menu**. Your Home Assistant then has one page that anyone with the link can open without logging in.
+
+- Guests only see the bar's name and the drinks you can make now. They can order but not change anything.
+- Orders are only taken while the bar is open, at most 15 a minute.
+- The link has a long random key. **New link** makes the old code useless.
+- *On your wifi* uses Home Assistant's local address, *From anywhere* the external one. Set them under **Settings → System → Network**. If your guests are on a guest network without access to Home Assistant, only *From anywhere* works.
+
 ## Dashboard and automations
 
 Dashboard card: `type: custom:barmate-card`
@@ -87,7 +104,7 @@ Dashboard card: `type: custom:barmate-card`
 | `barmate.use_bottle` | Uses some of a bottle without making a drink. With no amount, what is left in the open one |
 | `barmate.put_back` | Undoes it again |
 
-There are also sensors for number of drinks, bottles, running low and value, and the events `barmate_drink_made` and `barmate_wish_added`.
+There are also sensors for number of drinks, bottles, running low and value, and the events `barmate_drink_made` and `barmate_wish_added`. The latter carries `who`, `text` and `order`, so you can get a message on your phone when a guest orders.
 
 ## Good to know
 

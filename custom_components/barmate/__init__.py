@@ -29,6 +29,7 @@ from . import scan
 from .bar import ALCOHOL, KEY, BarError, load_catalog, new_id
 from .const import DOMAIN, PANEL_URL, SIGNAL, STATIC_URL
 from .coordinator import BarMate, BarMateEntry
+from .guest import GuestMenu, GuestPage
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = ["sensor", "switch"]
@@ -44,7 +45,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.data[DOMAIN] = {"url": f"{url}/barmate.js"}
     for command in (ws_subscribe, ws_do, ws_photo, ws_scan, ws_prices):
         websocket_api.async_register_command(hass, command)
-    hass.http.register_view(BackupView())
+    for view in (BackupView, GuestPage, GuestMenu):
+        hass.http.register_view(view())
     _register_services(hass)
     return True
 
@@ -124,7 +126,7 @@ Action = Callable[[BarMate, dict[str, Any]], Awaitable[Any]]
 
 
 async def _items(mate: BarMate, data: dict[str, Any]) -> Any:
-    saved = mate.bar.save_items(data["items"])
+    saved = mate.bar.save_items(data["items"], dt_util.now().date().isoformat())
     await mate.changed()
     return {"ids": saved}
 
@@ -147,6 +149,13 @@ async def _rate(mate: BarMate, data: dict[str, Any]) -> None:
 
 async def _wish(mate: BarMate, data: dict[str, Any]) -> Any:
     return await mate.add_wish(data["wish"])
+
+
+async def _served(mate: BarMate, data: dict[str, Any]) -> None:
+    """En bestilling er klar, også når den ikke blev lavet efter en opskrift."""
+    mate.bar.remove("wishes", data["id"])
+    mate.guests.done.append(data["id"])
+    await mate.changed()
 
 
 async def _make(mate: BarMate, data: dict[str, Any]) -> Any:
@@ -178,8 +187,16 @@ async def _open(mate: BarMate, data: dict[str, Any]) -> None:
 
 
 async def _settings(mate: BarMate, data: dict[str, Any]) -> None:
+    voice = mate.settings["voice"]
     mate.bar.settings(data["settings"])
+    if voice != mate.settings["voice"]:
+        mate.voice.listen()
     await mate.changed()
+
+
+async def _guest(mate: BarMate, data: dict[str, Any]) -> None:
+    """Tænd eller sluk gæstemenuen, eller skift linket ud, så det gamle holder op med at virke."""
+    await mate.guests.change(bool(data["on"]), bool(data.get("renew")))
 
 
 async def _restore(mate: BarMate, data: dict[str, Any]) -> Any:
@@ -188,6 +205,7 @@ async def _restore(mate: BarMate, data: dict[str, Any]) -> Any:
         added = mate.bar.add_missing(data["bar"])
     else:
         mate.bar.restore(data["bar"])
+        mate.voice.listen()
         added = len(mate.bar.data["items"])
     await mate.changed()
     return {"added": added}
@@ -205,13 +223,19 @@ ACTIONS: dict[str, Action] = {
     "rate": _rate,
     "wish": _wish,
     "make": _make,
+    "served": _served,
     "undo": _undo,
     "shop": _shop,
     "open": _open,
     "refresh": _refresh,
 }
 # Alle i huset må bruge baren. Kun administratorer må ændre opsætningen eller rydde den.
-ADMIN_ACTIONS: dict[str, Action] = {"settings": _settings, "restore": _restore, "clear": _clear}
+ADMIN_ACTIONS: dict[str, Action] = {
+    "settings": _settings,
+    "guest": _guest,
+    "restore": _restore,
+    "clear": _clear,
+}
 
 
 @websocket_api.websocket_command(

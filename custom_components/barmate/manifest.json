@@ -1,7 +1,7 @@
 {
   "domain": "barmate",
   "name": "BarMate",
-  "after_dependencies": ["ai_task", "scene", "script", "todo"],
+  "after_dependencies": ["ai_task", "conversation", "scene", "script", "todo"],
   "codeowners": ["@Sipper2901"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
@@ -11,5 +11,5 @@
   "issue_tracker": "https://github.com/Sipper2901/BarMate/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.3.0"
+  "version": "0.4.0"
 }

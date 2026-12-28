@@ -93,3 +93,31 @@ test("fejl fundet ved gennemlæsning, som ikke må komme igen", () => {
   for (const d of ["Frikadeller med kartofler", "Kødboller i tomatsauce", "Karbonader", "Moussaka"]) assert.equal(food(d), "red_wine", d);
   for (const d of ["Fiskefrikadeller", "Boller i karry", "Wienerschnitzel", "Quiche", "Paella"]) assert.equal(food(d), "white_wine", d);
 });
+
+test("drik først: det, der taber smagen hurtigst, står øverst", () => {
+  const row = (kind, opened, left = 40, more = {}) => ({ id: kind, name: kind, kind, size: 75, left, opened, ...more });
+  const items = [row("gin", "2026-01-01"), row("red_wine", "2026-12-26"), row("orange_juice", "2026-12-27"), row("port", "2026-12-27", 40, { keep: true }), row("vodka", undefined), row("sparkling", "2026-12-20", 0)];
+  const out = L.drinkFirst(cat, items, cat.recipes, "2026-12-28");
+  assert.deepEqual(out.map((x) => [x.item.id, x.days]), [["gin", 361], ["red_wine", 2], ["orange_juice", 1]]);
+  assert.ok(out[2].drinks.length && out[2].drinks.every((r) => r.ing.some((i) => i[0] === "orange_juice" || i[0] === "orange")));
+  assert.equal(L.drinkFirst(cat, [row("gin", "2027-01-01")], [], "2026-12-28")[0].days, 0); // en dato i fremtiden
+  assert.equal(L.today(new Date(2026, 0, 5, 0, 30)), "2026-01-05");
+});
+
+test("festen: drinks fordeles, hylden bruges først, og resten købes", () => {
+  const find = (id) => cat.recipes.find((r) => r.id === id), gt = find("gin_tonic"), gin = gt.ing.find((i) => i[0] === "gin")[1], tonic = gt.ing.find((i) => i[0] === "tonic")[1];
+  const bare = L.party(cat, [], [gt], 10, 2), n = (p, kind) => p.buy.find((x) => x.kind === kind)?.n;
+  assert.equal(bare.total, 20); assert.equal(n(bare, "gin"), Math.ceil((gin * 20) / 70)); assert.equal(n(bare, "tonic"), Math.ceil((tonic * 20) / 100)); assert.equal(bare.ice, 4); assert.ok(!n(bare, "ice"));
+  const items = [{ id: "a", name: "Gin", kind: "gin", size: 70, left: 1000 }, { id: "b", name: "Dyr gin", kind: "gin", size: 70, left: 1000, keep: true }], copy = JSON.stringify(items);
+  assert.equal(n(L.party(cat, items, [gt], 10, 2), "gin"), undefined); assert.equal(JSON.stringify(items), copy); // hylden røres ikke
+  assert.ok(n(L.party(cat, items.slice(1), [gt], 10, 2), "gin")); // den låste tæller ikke med
+  const three = L.party(cat, [], [gt, find("mojito"), find("virgin_mojito")], 5, 2); assert.deepEqual(three.servings.map((x) => x.n), [4, 3, 3]);
+  assert.ok(n(three, "lime") > 0 && !n(three, "lime_juice")); assert.equal(n(three, "mint"), 1);
+  assert.equal(L.party(cat, [], [gt, find("mojito")], 1, 1).servings.length, 1);
+  for (const r of cat.recipes) for (const x of L.party(cat, [], [r], 99, 8).buy) assert.ok(Number.isInteger(x.n) && x.n > 0 && x.n < 2000, `${r.id} ${x.kind} ${x.n}`);
+});
+
+test("ingen tekst står der to gange, for så vinder den sidste i stilhed", () => {
+  const keys = [...fs.readFileSync(new URL("../custom_components/barmate/frontend/text.js", import.meta.url), "utf8").matchAll(/(?:^\s*|, )([a-z][a-z0-9_]*): \[/gm)].map((m) => m[1]);
+  assert.ok(keys.length > 250); assert.deepEqual(keys.filter((k, i) => keys.indexOf(k) !== i), []);
+});

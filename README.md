@@ -39,6 +39,14 @@
 
 🛒 **Køb næste gang.** Se, hvilken flaske der giver flest nye drinks.
 
+📱 **Gæstemenu.** Gæster scanner en QR-kode og bestiller fra deres egen telefon uden at logge ind. De får besked, når drinken er klar.
+
+🎉 **Planlæg en fest.** Vælg antal gæster og drinks. BarMate regner ud, hvad der mangler, og skriver det på indkøbslisten.
+
+⏳ **Drik først.** BarMate husker, hvornår en flaske blev åbnet, og foreslår drinks til dem, der taber smagen først.
+
+🎙️ **Tal til baren.** Spørg Home Assistants Assist: *Hvad kan jeg lave i baren?*, *Hvilken vin passer til laks?*, *Hvordan laver jeg en Negroni i baren?*, *Hvad skal drikkes først?* eller *Drej lykkehjulet*.
+
 <table><tr><td width="50%"><img src="docs/img/drinks.webp" width="100%" alt="Drinks, der kan laves nu"></td><td width="50%"><img src="docs/img/trin.webp" width="100%" alt="Trin for trin"></td></tr><tr><td><img src="docs/img/bland.webp" width="100%" alt="Bland selv"></td><td><img src="docs/img/hjul.webp" width="100%" alt="Lykkehjulet"></td></tr></table>
 
 ## Sammen med MenuMate og RoomMate
@@ -73,6 +81,15 @@ Gordon's Gin 70 cl, ½ tilbage
 Appelsinjuice 1 l
 ```
 
+## Gæstemenuen
+
+Den er slået fra, til en administrator tænder den under **Ønsker → Gæstemenu**. Så findes der en side i din Home Assistant, som kan åbnes uden login af alle med linket.
+
+- Gæster ser kun barens navn og de drinks, der kan laves nu. De kan bestille, men ikke ændre noget.
+- Der kan kun bestilles, mens baren er åben, og højst 15 gange i minuttet.
+- Linket har en lang, tilfældig nøgle. **Nyt link** gør den gamle kode ubrugelig.
+- *På wifi* bruger Home Assistants lokale adresse, *Udefra* den eksterne. De sættes under **Indstillinger → System → Netværk**. Bruger dine gæster et gæstenet uden adgang til Home Assistant, virker kun *Udefra*.
+
 ## Dashboard og automatiseringer
 
 Kort til dashboardet: `type: custom:barmate-card`
@@ -87,13 +104,14 @@ Kort til dashboardet: `type: custom:barmate-card`
 | `barmate.use_bottle` | Bruger af en flaske uden at lave en drink. Uden mængde bruges resten af den åbne |
 | `barmate.put_back` | Fortryder det igen |
 
-Der er også sensorer for antal drinks, flasker, næsten tomme og værdi, og hændelserne `barmate_drink_made` og `barmate_wish_added`.
+Der er også sensorer for antal drinks, flasker, næsten tomme og værdi, og hændelserne `barmate_drink_made` og `barmate_wish_added`. Den sidste har `who`, `text` og `order`, så du kan få en besked på telefonen, når en gæst bestiller.
 
 ## Godt at vide
 
 - Ønsker, madforslag og bartenderens smag er faste regler og ikke AI. De rammer ikke altid.
 - Alle i huset kan bruge baren. Kun administratorer kan ændre indstillinger og tømme den.
 - Alt gemmes lokalt i Home Assistant og kommer med i din sikkerhedskopi.
+- Hvor længe en åben flaske holder smagen, er et skøn. Lugt og smag, før du bruger den.
 - Opskrifterne ligger i [`catalog.json`](custom_components/barmate/frontend/catalog.json). Nye er velkomne.
 
 BarMate er for voksne. Antal genstande er et skøn og må aldrig bruges til at vurdere, om du kan køre bil.

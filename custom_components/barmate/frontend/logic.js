@@ -128,6 +128,40 @@ export function buyNext(cat, items, recipes, max = 3) {
   return Object.entries(gain).map(([kind, ids]) => ({ kind, ids })).sort((a, b) => b.ids.length - a.ids.length || (a.kind < b.kind ? -1 : 1)).slice(0, max);
 }
 
+// ---- Drik først ----
+const DAY = 864e5, dayNumber = (s) => Date.parse(`${s}T00:00:00Z`) / DAY;
+export const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+// Åbne flasker, den mest presserende først. late: 1 er dagen, hvor smagen typisk begynder at falde. bar.py svarer det samme.
+export function drinkFirst(cat, items, recipes, now, max = 4) {
+  return items.filter((i) => i.opened && i.left > 0 && !i.keep).map((item) => { const days = Math.max(0, dayNumber(now) - dayNumber(item.opened)); return { item, days, late: days / (cat.kinds[item.kind].life || 365) }; })
+    .sort((a, b) => b.late - a.late || (a.item.id < b.item.id ? -1 : 1)).slice(0, max)
+    .map((x) => ({ ...x, drinks: recipes.filter((r) => { const p = plan(cat, items, r); return p.ok && p.used.some((u) => u.id === x.item.id); }).slice(0, 3) }));
+}
+// ---- Festen ----
+const ICE_KG = 0.2; // pr. drink, til glasset og shakeren
+// Fordel drinks på gæsterne, brug det, der er, og læg resten på en indkøbsliste
+export function party(cat, items, recipes, guests, per) {
+  const total = guests * per, n = recipes.length, servings = recipes.map((r, i) => ({ r, n: Math.floor(total / n) + (i < total % n ? 1 : 0) })).filter((x) => x.n);
+  const pool = items.filter((i) => i.left > 0 && !i.keep && cat.kinds[i.kind]).map((i) => ({ ...i })), need = {}, buy = {};
+  for (const { r, n: many } of servings) for (const ing of r.ing) if (ing[0] !== "water" && ing[2] !== "opt") need[ing[0]] = (need[ing[0]] || 0) + ing[1] * many;
+  for (const [kind, amount] of Object.entries(need)) {
+    if (kind === "ice") continue;
+    if (cat.kinds[kind].u === "-") { if (!pool.some((i) => i.kind === kind)) buy[kind] = 1; continue; }
+    let rest = amount;
+    for (const [other, factor] of ways(cat, kind)) for (const it of pool.filter((i) => i.kind === other)) {
+      if (rest <= 0.001) break;
+      if (!factor) { rest = 0; break; } // sukker kan altid blive til sirup
+      const use = Math.min(it.left, rest * factor); it.left -= use; rest -= use / factor;
+    }
+    if (rest <= 0.001) continue;
+    const from = cat.kinds[kind].from; // hel frugt frem for færdig limesaft
+    if (from?.[1] && kind !== "orange_juice") buy[from[0]] = (buy[from[0]] || 0) + rest / from[1]; else buy[kind] = (buy[kind] || 0) + rest;
+  }
+  const list = Object.entries(buy).map(([kind, amount]) => ({ kind, n: cat.kinds[kind].u === "cl" ? Math.ceil(round(amount / cat.kinds[kind].size)) : cat.kinds[kind].u === "stk" ? Math.ceil(round(amount)) : 1 }));
+  const cold = servings.filter((x) => x.r.how !== "hot").reduce((a, x) => a + x.n, 0);
+  return { total: servings.reduce((a, x) => a + x.n, 0), servings, buy: list, ice: Math.ceil(cold * ICE_KG), units: total ? servings.reduce((a, x) => a + units(cat, x.r) * x.n, 0) / guests : 0 };
+}
+
 // ---- Bland selv ----
 const cl = (cat, kind, amt) => (cat.kinds[kind].u === "stk" ? amt * (cat.kinds[kind].cl || 0) : cat.kinds[kind].u === "-" ? 0 : amt);
 const FAMILY = { lime: "lime_juice", lemon: "lemon_juice", orange: "orange_juice" };

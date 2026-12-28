@@ -33,12 +33,12 @@ Sukker
 Kaffe
 Isterninger
 Angostura`;
-const SETTINGS = { name: "BarMate", keeper: "Mads", pair: false, language: "auto", low: 25, menumate: true, todo: "", scene: "", ai: "", exclude: [] };
+const SETTINGS = { name: "BarMate", keeper: "Mads", pair: false, language: "auto", low: 25, menumate: true, todo: "", scene: "", ai: "", voice: true, exclude: [] };
 class Demo {
   constructor(cat) {
     this.cat = cat; this.pics = {}; this.open = false; this.admin = true; this.language = navigator.language || "da"; this.currency = "DKK"; this.dinner = "";
     let old; try { old = JSON.parse(localStorage.getItem(KEY)); } catch { /* uden lager virker baren stadig */ }
-    this.bar = old?.bar?.items ? { ...old.bar, settings: { ...SETTINGS, ...old.bar.settings } } : { settings: { ...SETTINGS }, items: SAMPLE.split("\n").map((l) => ({ id: id(), ...L.parseLine(cat, l), ...(l.startsWith("Dark Rum") ? { keep: true } : {}) })), recipes: [], ratings: {}, wishes: [], log: [] };
+    this.bar = old?.bar?.items ? { ...old.bar, settings: { ...SETTINGS, ...old.bar.settings } } : { settings: { ...SETTINGS }, items: SAMPLE.split("\n").map((l) => ({ id: id(), ...L.parseLine(cat, l), ...(l.startsWith("Dark Rum") ? { keep: true } : {}), ...(l.startsWith("Appelsinjuice") ? { opened: L.today(new Date(Date.now() - 6 * 864e5)) } : {}) })), recipes: [], ratings: {}, wishes: [], log: [] };
     this.pics = old?.pics || {};
   }
   send() { this.cb?.({ bar: copy(this.bar), kitchen: [], kitchen_all: [], open: this.open, links: { menumate: false, shopping: false, ai: [], todo: [], scene: [] } }); try { localStorage.setItem(KEY, JSON.stringify({ bar: this.bar, pics: this.pics })); } catch { /* fuldt eller lukket lager */ } }
@@ -68,7 +68,7 @@ class Demo {
     else if (a === "recipe") { const r = { ...d.recipe, own: true, id: d.recipe.id || `own-${id()}` }; this.put(b.recipes, r); out = { id: r.id }; }
     else if (a === "rate") b.ratings[d.recipe] = d.rating;
     else if (a === "wish") this.put(b.wishes, { ...d.wish, id: id() });
-    else if (a === "make") { const used = []; for (const u of d.used) { const i = b.items.find((x) => x.id === u.id); if (i) { i.left = L.round(i.left - u.amt); used.push(u); } } b.log.push({ id: id(), recipe: d.recipe, servings: d.servings, at: new Date().toISOString(), used }); out = { log: b.log.at(-1).id }; }
+    else if (a === "make") { const used = []; for (const u of d.used) { const i = b.items.find((x) => x.id === u.id); if (i) { const old = i.left; i.left = L.round(i.left - u.amt); if (!(i.left % i.size)) delete i.opened; else if (!(old % i.size) || Math.ceil(i.left / i.size) < Math.ceil(old / i.size)) i.opened = L.today(); used.push(u); } } b.log.push({ id: id(), recipe: d.recipe, servings: d.servings, at: new Date().toISOString(), used }); out = { log: b.log.at(-1).id }; }
     else if (a === "undo") { const at = d.id ? b.log.findIndex((x) => x.id === d.id) : b.log.length - 1; for (const u of b.log.splice(at, 1)[0]?.used || []) { const i = b.items.find((x) => x.id === u.id); if (i) i.left = L.round(i.left + u.amt); } }
     else if (a === "open") this.open = d.open;
     else if (a === "settings") Object.assign(b.settings, d.settings, { name: d.settings.name?.trim() || b.settings.name });

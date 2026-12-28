@@ -1,6 +1,7 @@
 """Baren uden Home Assistant."""
 
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -309,3 +310,51 @@ def test_bottles_for_dinner_leaves_the_locked_ones():
     bar = Bar(CATALOG, {"items": items})
     assert [i["id"] for i in bar.bottles_for("Hakkebøf")] == ["red_wine"]
     assert bar.bottles_for("Laks") == [] and bar.bottles_for("Xyz") == []
+
+
+def test_the_day_a_bottle_was_opened():
+    bar = Bar(CATALOG, {"items": [bottle("gin", 140)]})
+    gin = bar.data["items"][0]
+    bar.made("gin_tonic", 1, [{"id": "gin", "amt": 5}], "2026-12-01T20:00:00")
+    assert gin["opened"] == "2026-12-01"
+    bar.use_bottle("gin", 5, "2026-12-05T20:00:00")
+    assert gin["opened"] == "2026-12-01"  # stadig den samme flaske
+    bar.use_bottle("gin", 70, "2026-12-06T20:00:00")
+    assert gin["opened"] == "2026-12-06"  # nu er den næste åbnet
+    bar.use_bottle("gin", None, "2026-12-07T20:00:00")
+    assert gin["left"] == 0 and "opened" not in gin
+    bar.undo()
+    assert gin["left"] == 60
+    bar.save_items([bottle("gin", 70)], "2026-12-10")
+    assert "opened" not in bar.data["items"][0]
+    bar.save_items([bottle("gin", 30)], "2026-12-10")
+    assert bar.data["items"][0]["opened"] == "2026-12-10"
+    bar.save_items([bottle("gin", 30, opened="2026-11-01")], "2026-12-11")
+    assert bar.data["items"][0]["opened"] == "2026-11-01"  # skrevet af et menneske
+    bar.save_items([bottle("gin", 30)], "2026-12-11")
+    assert "opened" not in bar.data["items"][0]  # datoen er slettet igen
+    for bad in ("2026-13-01", "i går", 5, "2026-1-1"):
+        with pytest.raises(BarError):
+            bar.save_items([bottle("gin", 30, opened=bad)])
+
+
+def test_drink_first_answers_like_the_screen():
+    items = [
+        bottle("gin", 40, opened="2026-01-01"),
+        bottle("red_wine", 40, opened="2026-12-26"),
+        bottle("orange_juice", 40, opened="2026-12-27"),
+        bottle("port", 40, opened="2026-12-27", keep=True),
+        bottle("vodka", 40),
+    ]
+    out = Bar(CATALOG, {"items": items}).drink_first(date(2026, 12, 28))
+    assert [(i["id"], d) for i, d in out] == [("gin", 361), ("red_wine", 2), ("orange_juice", 1)]
+
+
+def test_orders_are_served_oldest_first():
+    bar = Bar(CATALOG, {})
+    rows = [{"who": w, "text": "Mojito", "recipe": "mojito", "order": True} for w in "abc"]
+    ids = [bar.wish(row)["id"] for row in rows]
+    bar.wish({"text": "Mojito", "recipe": "mojito"})
+    assert bar.served("mojito", 2) == ids[:2]
+    assert bar.served("daiquiri", 2) == []
+    assert [w["who"] for w in bar.data["wishes"]] == ["c", ""]

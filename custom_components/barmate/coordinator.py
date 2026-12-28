@@ -26,6 +26,8 @@ from .const import (
     STORAGE_KEY,
     STORAGE_VERSION,
 )
+from .guest import Guests
+from .voice import Voice
 
 MENUMATE = "menumate"
 MAX_PHOTO = 160_000
@@ -50,10 +52,13 @@ class BarMate:
         self._pantry: str | None = None
         self._stop_pantry: Callable[[], None] | None = None
         self._ready: list[dict[str, Any]] | None = None
+        self.guests = Guests(self)
+        self.voice = Voice(self)
 
     async def load(self) -> None:
         stored = await self._store.async_load()
         self.bar = Bar(self.catalog, stored)
+        self.guests.load((stored or {}).get("guest"))
         if stored is None and (name := self.entry.data.get("name", "").strip()):
             self.bar.settings({"name": name})
         photos = await self._photo_store.async_load() or {}
@@ -66,13 +71,16 @@ class BarMate:
         for event in (EVENT_SERVICE_REGISTERED, EVENT_SERVICE_REMOVED):
             self.entry.async_on_unload(self.hass.bus.async_listen(event, self._service_changed))
         self.entry.async_on_unload(self._forget_pantry)
+        self.voice.listen()
+        self.entry.async_on_unload(self.voice.stop)
 
     def _used_photos(self) -> set[str]:
         rows = [*self.bar.data["items"], *self.bar.data["ratings"].values()]
         return {row["photo"] for row in rows if row.get("photo")}
 
     async def changed(self) -> None:
-        await self._store.async_save(self.bar.data)
+        # Gæstelinket ligger ved siden af baren, så det aldrig kommer med i en sikkerhedskopi
+        await self._store.async_save({**self.bar.data, "guest": self.guests.save()})
         self.tell()
 
     @callback
@@ -174,6 +182,7 @@ class BarMate:
             "kitchen": self.extra,
             "kitchen_all": [{"id": i["id"], "name": i["name"]} for i in self.kitchen],
             "open": self.open,
+            "guest": self.guests.public(),
             "links": {
                 "menumate": self._has_menumate(),
                 "shopping": self._shopping_target() is not None,
@@ -219,6 +228,7 @@ class BarMate:
         kitchen = {i["id"]: i for i in self.extra}
         other = self.bar.made(recipe, servings, used, dt_util.now().isoformat(timespec="seconds"))
         log = self.bar.data["log"][-1]["id"]
+        self.guests.done.extend(self.bar.served(recipe, servings))
         await self.changed()
         failed = False
         for use in other:
@@ -240,7 +250,10 @@ class BarMate:
     async def add_wish(self, row: dict[str, Any]) -> dict[str, Any]:
         wish = self.bar.wish(row)
         await self.changed()
-        self.hass.bus.async_fire(EVENT_WISH, {"who": wish["who"], "text": wish["text"]})
+        self.hass.bus.async_fire(
+            EVENT_WISH,
+            {"who": wish["who"], "text": wish["text"], "order": bool(wish.get("order"))},
+        )
         return wish
 
     def spin(self) -> dict[str, Any]:
@@ -281,6 +294,10 @@ class BarMate:
             raise BarError("full")
         self.photos[key] = image
         await self._photo_store.async_save(self.photos)
+
+    def drink_first(self) -> list[tuple[dict[str, Any], int]]:
+        """Åbne flasker og antal dage, den mest presserende først."""
+        return self.bar.drink_first(dt_util.now().date())
 
     def language(self) -> str:
         chosen = self.settings["language"]
