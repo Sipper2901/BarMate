@@ -18,6 +18,10 @@ test("kataloget hænger sammen", () => {
   for (const r of cat.recipes) for (const [kind, n] of r.ing) { assert.ok(kind === "water" || cat.kinds[kind], `${r.id}: ${kind}`); assert.ok(n > 0); }
   for (const r of cat.recipes) { const zero = !r.ing.some(([k]) => cat.kinds[k]?.abv); assert.equal(r.tags.includes("zero"), zero, r.id); }
 });
+test("samme indkøb til festen som i Python", () => {
+  assert.ok(cases.party.filter((c) => c.buy.length).length > 30);
+  for (const c of cases.party) { const p = L.party(cat, c.items, c.recipes.map(by), c.guests, c.per); assert.deepEqual([p.buy.map((x) => [x.kind, x.n]), p.ice], [c.buy, c.ice], c.recipes.join(" ")); }
+});
 test("samme gæt som i Python", () => { for (const [name, kind] of cases.guess) assert.equal(L.guess(cat, name), kind, name); });
 test("samme regnestykke som i Python", () => {
   for (const c of cases.plan) { const p = L.plan(cat, c.items, by(c.recipe), c.servings); assert.deepEqual({ ok: p.ok, missing: p.missing, used: p.used }, { ok: c.ok, missing: c.missing, used: c.used }, `${c.recipe} x${c.servings}`); }

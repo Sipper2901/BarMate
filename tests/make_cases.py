@@ -44,7 +44,16 @@ def main() -> None:
         row = {"recipe": recipe["id"], "servings": servings, "items": items}
         plans.append({**row, **plan, "dish": dish, "food": fit})
     names = [n for line in NAMES.split("\n") for n in line.split("|")]
-    out = {"guess": [[n, guess(catalog, n)] for n in names], "plan": plans}
+    parties = []
+    for case in plans[:60]:
+        chosen = rng.sample(catalog["recipes"], rng.choice([1, 2, 3]))
+        guests, per = rng.randint(1, 20), rng.randint(1, 5)
+        total, many = guests * per, len(chosen)
+        drinks = [(r, total // many + (n < total % many)) for n, r in enumerate(chosen)]
+        plan = Bar(catalog, {"items": case["items"]}).party([d for d in drinks if d[1]])
+        row = {"items": case["items"], "recipes": [r["id"] for r in chosen]}
+        parties.append({**row, "guests": guests, "per": per, **plan})
+    out = {"guess": [[n, guess(catalog, n)] for n in names], "plan": plans, "party": parties}
     path = Path(__file__).parent / "cases.json"
     path.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
 

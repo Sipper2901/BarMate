@@ -44,6 +44,9 @@
     },
     "put_back": {
       "service": "mdi:undo"
+    },
+    "plan_party": {
+      "service": "mdi:party-popper"
     }
   }
 }

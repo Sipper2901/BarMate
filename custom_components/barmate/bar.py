@@ -20,6 +20,9 @@ MAX_LOG = 100
 MAX_LIST = 200
 MAX_PEOPLE = 60
 MAX_INGREDIENTS = 30
+ICE_KG = 0.2  # pr. drink, til glasset og shakeren
+# Nemme at lave til mange, når der ikke er noget på hylden
+PARTY_DRINKS = ("gin_tonic", "mojito", "virgin_mojito", "home_lemonade", "cranberry_fizz")
 BOTTLE = "bottle"  # i loggen: hældt op uden at være en drink
 ALCOHOL = ("spirit", "liqueur", "wine")
 NOT_REQUIRED = ("gar", "opt")
@@ -805,6 +808,93 @@ class Bar:
             elif (line[2] if len(line) > 2 else "") not in NOT_REQUIRED and kind not in missing:
                 missing.append(kind)
         return {"ok": not missing, "missing": missing, "used": used}
+
+    def party_drinks(
+        self, adults: int, children: int, each: int, ready: list[dict[str, Any]], without: list[str]
+    ) -> list[tuple[dict[str, Any], int]]:
+        """To drinks til de voksne og én uden alkohol. Børnene får kun den uden.
+
+        Det, der kan laves nu, og som I har givet flest stjerner, kommer først."""
+        stars = self.data["ratings"]
+
+        def wanted(recipe: dict[str, Any]) -> bool:
+            tags = set(recipe["tags"])
+            return recipe["id"] not in without and not tags & {"shot", "hot"}
+
+        def ranked(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+            by = [r for r in rows if wanted(r)]
+            return sorted(by, key=lambda r: (-stars.get(r["id"], {}).get("stars", 0), r["id"]))
+
+        safe = [self.recipe(key) for key in PARTY_DRINKS]
+        rows = [*ranked(ready), *(r for r in safe if wanted(r) and r not in ready)]
+        strong = [r for r in rows if "zero" not in r["tags"]][:2]
+        # Børn skal ikke have kaffe
+        zero = [r for r in rows if "zero" in r["tags"] and all(i[0] != "coffee" for i in r["ing"])]
+        out = []
+        if adults:
+            chosen = [*strong, *zero[:1]]
+            total = adults * each
+            for index, recipe in enumerate(chosen):
+                n = total // len(chosen) + (index < total % len(chosen))
+                out.append([recipe, n])
+        if children and zero:
+            mine = next((row for row in out if row[0] is zero[0]), None)
+            if mine is None:
+                out.append(mine := [zero[0], 0])
+            mine[1] += children * each
+        return [(recipe, n) for recipe, n in out if n]
+
+    def party(
+        self, drinks: list[tuple[dict[str, Any], int]], extra: list[dict[str, Any]] | None = None
+    ) -> dict[str, Any]:
+        """Det, der mangler til festen, efter det på hylden er brugt. logic.js regner ens."""
+        pool = [
+            dict(i)
+            for i in [*self.data["items"], *(extra or [])]
+            if i["left"] > 0 and not i.get("keep")
+        ]
+        need: dict[str, float] = {}
+        for recipe, count in drinks:
+            for line in recipe["ing"]:
+                if line[0] != "water" and (line[2] if len(line) > 2 else "") != "opt":
+                    need[line[0]] = need.get(line[0], 0) + line[1] * count
+        buy: dict[str, float] = {}
+        for kind, amount in need.items():
+            if kind == "ice":
+                continue
+            if self.kinds[kind]["u"] == "-":
+                if not any(i["kind"] == kind for i in pool):
+                    buy[kind] = 1
+                continue
+            rest = amount
+            for other, factor in self._ways(kind):
+                for item in (i for i in pool if i["kind"] == other):
+                    if rest <= 0.001:
+                        break
+                    if not factor:  # sukker kan altid blive til sirup
+                        rest = 0
+                        break
+                    use = min(item["left"], rest * factor)
+                    item["left"] -= use
+                    rest -= use / factor
+            if rest <= 0.001:
+                continue
+            source = self.kinds[kind].get("from")
+            if source and source[1] and kind != "orange_juice":  # hel frugt frem for færdig saft
+                buy[source[0]] = buy.get(source[0], 0) + rest / source[1]
+            else:
+                buy[kind] = buy.get(kind, 0) + rest
+
+        def packs(kind: str, amount: float) -> int:
+            unit = self.kinds[kind]["u"]
+            size = self.kinds[kind]["size"] if unit == "cl" else 1
+            return math.ceil(_round(amount / size)) if unit != "-" else 1
+
+        cold = sum(n for recipe, n in drinks if recipe["how"] != "hot")
+        return {
+            "buy": [(kind, packs(kind, amount)) for kind, amount in buy.items()],
+            "ice": math.ceil(cold * ICE_KG),
+        }
 
     def can_make(self, extra: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
         return [r for r in self.recipes if self.plan(r, extra=extra)["ok"]]

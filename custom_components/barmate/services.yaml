@@ -52,3 +52,30 @@ put_back:
       required: true
       selector:
         text:
+plan_party:
+  fields:
+    guests:
+      required: true
+      example: 8
+      selector:
+        number:
+          min: 0
+          max: 99
+          mode: box
+    children:
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 99
+          mode: box
+    drinks_per_guest:
+      default: 2
+      selector:
+        number:
+          min: 1
+          max: 8
+          mode: box
+    without:
+      selector:
+        object:

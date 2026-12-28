@@ -104,6 +104,28 @@
           "description": "The log value returned by Use a bottle."
         }
       }
+    },
+    "plan_party": {
+      "name": "Plan a party",
+      "description": "Picks drinks for the guests and answers what to buy.",
+      "fields": {
+        "guests": {
+          "name": "Adults",
+          "description": "They get two drinks to choose from and one without alcohol."
+        },
+        "children": {
+          "name": "Children",
+          "description": "They only get the one without alcohol."
+        },
+        "drinks_per_guest": {
+          "name": "Drinks per person",
+          "description": "This many each."
+        },
+        "without": {
+          "name": "Not these",
+          "description": "Ids of drinks that must not be picked."
+        }
+      }
     }
   },
   "exceptions": {

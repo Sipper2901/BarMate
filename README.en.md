@@ -73,6 +73,7 @@ BarMate works on its own. If you have the others, they find each other.
 - What you are missing can go on MenuMate's shopping list.
 - From MenuMate 0.44.0 every dish has a *What goes with it?* button. It suggests bottles from your bar, and the one you choose is taken out of stock. Locked bottles are never suggested.
 - From MenuMate 0.45.0 *See offers* shows this week's nearby leaflet offers on what the bar or the party is missing.
+- From MenuMate 0.46.0 and BarMate 0.7.0, MenuMate can plan a whole *evening with guests*. BarMate picks the drinks, and the bottles go on the same shopping list as the food.
 - **Optional:** suggest something to drink with today's dish. It is off by default, and it only suggests something you have in stock.
 
 **[RoomMate](https://github.com/Sipper2901/RoomMate)**
@@ -118,6 +119,7 @@ Dashboard card: `type: custom:barmate-card`
 | `barmate.pair_food` | Finds a bottle and drinks on the shelf for a dish |
 | `barmate.use_bottle` | Uses some of a bottle without making a drink. With no amount, what is left in the open one |
 | `barmate.put_back` | Undoes it again |
+| `barmate.plan_party` | Picks drinks for the guests and answers what to buy. Used by MenuMate |
 
 There are also sensors for number of drinks, bottles, running low and value, and the events `barmate_drink_made` and `barmate_wish_added`. The latter carries `who`, `text` and `order`, so you can get a message on your phone when a guest orders.
 

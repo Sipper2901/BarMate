@@ -496,3 +496,32 @@ def test_offers_find_the_bottle_in_a_mixed_leaflet():
     assert found["dark_rum"][0]["store"] == "Netto"
     assert set(found) == {"gin", "dark_rum"}
     assert all(o["link"] in ("", "https://x") for rows in found.values() for o in rows)
+
+
+def test_drinks_til_en_fest() -> None:
+    bar = Bar(CATALOG, {"items": []})
+    names = lambda rows: [(r["id"], n) for r, n in rows]  # noqa: E731
+    drinks = bar.party_drinks(6, 2, 2, [], [])
+    assert names(drinks) == [("gin_tonic", 4), ("mojito", 4), ("virgin_mojito", 8)]
+    assert all("zero" in r["tags"] for r, _ in bar.party_drinks(0, 3, 2, [], []))
+    assert bar.party_drinks(0, 0, 2, [], []) == []
+    # Det fravalgte (fx på grund af en allergi) kommer ikke med
+    without = bar.party_drinks(6, 2, 2, [], ["gin_tonic", "virgin_mojito"])
+    assert names(without) == [("mojito", 6), ("home_lemonade", 10)]
+
+
+def test_det_bedste_paa_hylden_kommer_foerst_til_festen() -> None:
+    bar = Bar(CATALOG, {"items": []})
+    ready = [bar.recipe(k) for k in ("negroni", "americano", "espresso_tonic", "shirley_temple")]
+    bar.rate("negroni", {"stars": 5})
+    drinks = bar.party_drinks(3, 0, 1, ready, [])
+    # Kaffedrinken bliver ikke den uden alkohol, for den kan børnene ikke få
+    assert [r["id"] for r, _ in drinks] == ["negroni", "americano", "shirley_temple"]
+
+
+def test_festen_roerer_ikke_hylden() -> None:
+    items = [{"id": "g", "name": "Gin", "kind": "gin", "size": 70, "left": 20}]
+    bar = Bar(CATALOG, {"items": items})
+    plan = bar.party([(bar.recipe("gin_tonic"), 10)])
+    assert dict(plan["buy"]) == {"gin": 1, "tonic": 2, "lime": 3} and plan["ice"] == 2
+    assert bar.data["items"][0]["left"] == 20

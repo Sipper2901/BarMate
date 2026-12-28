@@ -104,6 +104,28 @@
           "description": "Værdien log fra handlingen Brug en flaske."
         }
       }
+    },
+    "plan_party": {
+      "name": "Planlæg fest",
+      "description": "Vælger drinks til gæsterne og svarer, hvad der skal købes ind.",
+      "fields": {
+        "guests": {
+          "name": "Voksne",
+          "description": "De får to drinks at vælge imellem og én uden alkohol."
+        },
+        "children": {
+          "name": "Børn",
+          "description": "De får kun den uden alkohol."
+        },
+        "drinks_per_guest": {
+          "name": "Drinks pr. person",
+          "description": "Så mange til hver."
+        },
+        "without": {
+          "name": "Ikke disse",
+          "description": "Id på drinks, der ikke må vælges."
+        }
+      }
     }
   },
   "exceptions": {

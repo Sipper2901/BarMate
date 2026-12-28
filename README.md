@@ -73,6 +73,7 @@ BarMate virker alene. Har du de andre, finder de selv hinanden.
 - Det, du mangler, kan skrives på MenuMates indkøbsliste.
 - Fra MenuMate 0.44.0 har hver ret knappen *Hvad passer til?*. Den foreslår flasker fra din bar, og vælger du en, trækkes den fra lageret. Låste flasker foreslås ikke.
 - Fra MenuMate 0.45.0 viser *Se tilbud* ugens avistilbud i nærheden på det, der mangler i baren eller til festen.
+- Fra MenuMate 0.46.0 og BarMate 0.7.0 kan MenuMate planlægge en hel *aften med gæster*. BarMate vælger drinks, og flaskerne kommer på den samme indkøbsliste som maden.
 - **Valgfrit:** foreslå noget at drikke til dagens ret. Det er slået fra fra starten, og den foreslår kun noget, du selv har stående.
 
 **[RoomMate](https://github.com/Sipper2901/RoomMate)**
@@ -118,6 +119,7 @@ Kort til dashboardet: `type: custom:barmate-card`
 | `barmate.pair_food` | Finder en flaske og drinks på hylden til en ret |
 | `barmate.use_bottle` | Bruger af en flaske uden at lave en drink. Uden mængde bruges resten af den åbne |
 | `barmate.put_back` | Fortryder det igen |
+| `barmate.plan_party` | Vælger drinks til gæsterne og svarer, hvad der skal købes. MenuMate bruger den |
 
 Der er også sensorer for antal drinks, flasker, næsten tomme og værdi, og hændelserne `barmate_drink_made` og `barmate_wish_added`. Den sidste har `who`, `text` og `order`, så du kan få en besked på telefonen, når en gæst bestiller.
 

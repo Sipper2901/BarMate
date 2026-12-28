@@ -367,3 +367,20 @@ def test_languages_match():
         for lang in ("da", "en")
     )
     assert keys(da) == keys(en)
+
+
+async def test_planlaeg_fest(hass) -> None:
+    await open_bar(hass)
+
+    async def ask(**data):
+        return await hass.services.async_call(
+            DOMAIN, "plan_party", data, blocking=True, return_response=True
+        )
+
+    plan = await ask(guests=6, children=2)
+    assert [d["count"] for d in plan["drinks"]] == [4, 4, 8] and plan["ice_kg"] == 4
+    assert "Gin" in plan["drinks"][0]["ingredients"]
+    assert any(line.endswith(" cl") for line in plan["shopping"])
+    again = await ask(guests=6, without=[plan["drinks"][0]["id"]])
+    assert plan["drinks"][0]["id"] not in [d["id"] for d in again["drinks"]]
+    assert await ask(guests=0) == {"drinks": [], "shopping": [], "ice_kg": 0}

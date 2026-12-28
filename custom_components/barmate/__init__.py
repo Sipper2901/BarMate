@@ -445,7 +445,56 @@ def _register_services(hass: HomeAssistant) -> None:
         await bar.changed()
         return {"done": True}
 
+    async def plan_party(call: ServiceCall) -> ServiceResponse:
+        """Drinks og indkøb til en aften med gæster. MenuMate bruger den."""
+        bar, data = mate(), call.data
+        drinks = bar.bar.party_drinks(
+            data["guests"], data["children"], data["drinks_per_guest"], bar.ready(), data["without"]
+        )
+        plan = bar.bar.party(drinks, bar.extra)
+        lang = "da" if bar.language() == "da" else "en"
+        shopping = []
+        for kind, count in plan["buy"]:
+            row = bar.bar.kinds[kind]
+            if row["u"] == "cl":  # "2 x Gin 70 cl" læses rigtigt af MenuMate
+                many = f"{count} x " if count > 1 else ""
+                shopping.append(f"{many}{row[lang]} {row['size']:g} cl".replace(".", ","))
+            else:
+                many = f"{count} " if row["u"] == "stk" else ""
+                shopping.append(f"{many}{row[lang].lower()}")
+        return {
+            "drinks": [
+                {
+                    "id": recipe["id"],
+                    "name": bar.title(recipe),
+                    "count": count,
+                    # På dansk, så allergier kan kontrolleres
+                    "ingredients": [bar.bar.kinds[line[0]]["da"] for line in recipe["ing"]],
+                }
+                for recipe, count in drinks
+            ],
+            "shopping": shopping,
+            "ice_kg": plan["ice"],
+        }
+
     servings = vol.All(vol.Coerce(int), vol.Range(1, 24))
+    heads = vol.All(vol.Coerce(int), vol.Range(0, 99))
+    hass.services.async_register(
+        DOMAIN,
+        "plan_party",
+        plan_party,
+        vol.Schema(
+            {
+                vol.Required("guests"): heads,
+                vol.Optional("children", default=0): heads,
+                vol.Optional("drinks_per_guest", default=2): vol.All(
+                    vol.Coerce(int), vol.Range(1, 8)
+                ),
+                vol.Optional("without", default=[]): vol.All(cv.ensure_list, [cv.string]),
+            }
+        ),
+        supports_response=SupportsResponse.ONLY,
+    )
     hass.services.async_register(
         DOMAIN,
         "make_drink",
