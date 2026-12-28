@@ -225,9 +225,10 @@ export function taste(cat, recipes, mix, how = {}) {
   const even = Math.abs(v.sweet - v.sour) < 0.6 && v.sour > 0.3;
   return out("happy", even ? 4 : 3, even ? "balanced" : "fine", hint);
 }
+export const PIECES = { mint: "leaf", basil: "leaf", ginger: "slice", sugar: "tsp", honey: "tsp", bitters: "dash", cinnamon: "stk", cherry: "stk", olive: "stk", salt: "pinch", coffee: "cl", hot_sauce: "dash" };
 // Lav en egen opskrift ud af det, der er blandet på skærmen
 export const mixRecipe = (cat, mix, how, id, name) => {
-  const fizz = (k) => cat.kinds[k].fizz, unit = { mint: "leaf", basil: "leaf", ginger: "slice", sugar: "tsp", honey: "tsp", bitters: "dash", cinnamon: "stk", cherry: "stk", olive: "stk", salt: "pinch", coffee: "cl", hot_sauce: "dash" };
+  const fizz = (k) => cat.kinds[k].fizz, unit = PIECES;
   const list = mix.filter((m) => m[1] > 0 && m[0] !== "ice").sort((a, b) => !!fizz(a[0]) - !!fizz(b[0]));
   const total = list.reduce((s, m) => s + cl(cat, m[0], m[1]), 0);
   return { id, name, own: true, glass: total > 13 ? "high" : how.shake ? "martini" : "low", how: how.shake ? "shake" : how.stir ? "stir" : "build", col: blend(cat, mix), tags: [...(list.some(([k]) => cat.kinds[k].abv) ? [] : ["zero"]), ...(list.some(([k]) => fizz(k)) ? ["bubbly"] : [])],
@@ -238,6 +239,30 @@ export function blend(cat, mix) {
   let w = 0; const c = [0, 0, 0];
   for (const [kind, amt] of mix) { const v = cl(cat, kind, amt), k = cat.kinds[kind]; if (v <= 0) continue; const clear = { gin: "#eef3ee", vodka: "#eef3f5", white_rum: "#eef1ee", soda: "#e9f4f8", tonic: "#eef3ea", dry_vermouth: "#eeeecb", sparkling: "#f3e9b4", cachaca: "#eef0dc", jagermeister: "#4a2a18", irish_whiskey: "#cf8a35", white_wine: "#efe7a8" }[kind] || k.col; rgb(clear).forEach((x, i) => { c[i] += x * v; }); w += v; }
   return w ? `#${c.map((x) => Math.round(x / w).toString(16).padStart(2, "0")).join("")}` : "#eef3f5";
+}
+
+// ---- Egne opskrifter ----
+export const GLASSES = ["low", "high", "martini", "margarita", "wine", "flute", "shot", "mug"], METHODS = ["shake", "stir", "build", "hot", "layer"], ROLES = ["", "mud", "top", "hot", "float", "sink", "gar", "opt"], UNITS = ["leaf", "slice", "tsp", "dash", "stk", "pinch", "sprig", "cl", "rim"], MAX_ING = 30;
+export const MARKS = ["classic", "fresh", "sour", "sweet", "bitter", "strong", "bubbly", "tropical", "coffee", "dessert", "hot", "shot", "party", "light"], QUIET = ["creamy", "long", "winter"]; // de sidste vises ikke, men hjælper med at finde drinken
+// Gør en opskrift ren, uanset om den er skrevet på skærmen eller kommer fra andre. Giver null, når den ikke kan bruges.
+export function cleanRecipe(cat, r) {
+  if (!r || typeof r !== "object" || !Array.isArray(r.ing) || r.ing.length > MAX_ING) return null;
+  const ing = [];
+  for (const [kind, amount, role = "", unit = ""] of r.ing) {
+    const k = Object.hasOwn(cat.kinds, kind) ? cat.kinds[kind] : null, n = round(Number(amount)); if ((!k && kind !== "water") || !(n >= 0.01 && n <= 200) || !ROLES.includes(role)) return null;
+    const u = k?.u === "-" ? (UNITS.includes(unit) ? unit : PIECES[kind] || "stk") : ""; ing.push(u ? [kind, n, u === "rim" ? "gar" : role, u] : role ? [kind, n, role] : [kind, n]);
+  }
+  const name = String(r.name ?? "").replace(/\s+/g, " ").trim().slice(0, 60); if (!name || !ing.some((i) => !["water", "ice"].includes(i[0]))) return null;
+  const strong = ing.some((i) => cat.kinds[i[0]]?.abv), tags = [...new Set(r.tags || [])].filter((g) => MARKS.includes(g) || QUIET.includes(g)).slice(0, 10);
+  return { ...(r.id ? { id: r.id } : {}), name, own: true, glass: GLASSES.includes(r.glass) ? r.glass : "low", how: METHODS.includes(r.how) ? r.how : "build", col: /^#[0-9a-f]{6}$/i.test(r.col) ? r.col : blend(cat, ing), tags: strong ? tags : [...tags, "zero"], ing };
+}
+// Del en opskrift som én kort linje, der kan sendes i en besked eller stå i en QR-kode
+const SHARE = "BarMate:";
+export const writeRecipe = (r) => `${SHARE}${r.name.replace(/[%|]/g, (c) => encodeURIComponent(c))}|${r.glass}|${r.how}|${r.col.slice(1)}|${r.tags.filter((g) => g !== "zero").join(",")}|${r.ing.map((i) => i.join("=").replace(/=+$/, "")).join(",")}`;
+export function readRecipe(cat, text) {
+  const line = String(text ?? "").split("\n").map((l) => l.trim()).filter((l) => l.startsWith(SHARE)).at(-1); if (!line) return null;
+  const [name, glass, how, col, tags, ing] = line.slice(SHARE.length).split("|"); if (!ing) return null;
+  try { return cleanRecipe(cat, { name: decodeURIComponent(name.replace(/%(?!25|7C)/gi, "%25")), glass, how, col: `#${col}`, tags: tags.split(","), ing: ing.split(",").map((x) => x.split("=")) }); } catch { return null; }
 }
 
 // ---- Ønsker ----

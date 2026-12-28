@@ -18,9 +18,10 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .bar import Bar, BarError, from_menumate, match_offers, menumate_change, norm
+from .bar import SIZE, Bar, BarError, from_menumate, match_offers, menumate_change, norm
 from .const import (
     EVENT_DRINK_MADE,
+    EVENT_LOW,
     EVENT_WISH,
     PHOTO_KEY,
     SIGNAL,
@@ -53,6 +54,8 @@ class BarMate:
         self._photo_store: Store[dict[str, str]] = Store(hass, STORAGE_VERSION, PHOTO_KEY)
         self._pantry: str | None = None
         self._stop_pantry: Callable[[], None] | None = None
+        self._low: dict[str, bool] = {}
+        self._told: dict[str, str] = {}  # hvornår der sidst blev sagt til
         self._ready: list[dict[str, Any]] | None = None
         self.guests = Guests(self)
         self.voice = Voice(self)
@@ -63,6 +66,9 @@ class BarMate:
         self.guests.load((stored or {}).get("guest"))
         if stored is None and (name := self.entry.data.get("name", "").strip()):
             self.bar.settings({"name": name})
+        # En genstart midt i festen lukker ikke baren. Scenen startes ikke igen.
+        self.open = bool((stored or {}).get("open"))
+        self.watch_low()
         photos = await self._photo_store.async_load() or {}
         used = self._used_photos()
         self.photos = {key: photo for key, photo in photos.items() if key in used}
@@ -82,8 +88,71 @@ class BarMate:
 
     async def changed(self) -> None:
         # Gæstelinket ligger ved siden af baren, så det aldrig kommer med i en sikkerhedskopi
-        await self._store.async_save({**self.bar.data, "guest": self.guests.save()})
+        await self._store.async_save(
+            {**self.bar.data, "guest": self.guests.save(), "open": self.open}
+        )
         self.tell()
+        self._tell_low()
+
+    # ---- næsten tom ----
+
+    @callback
+    def watch_low(self) -> None:
+        """Begynd forfra, så en ny grænse eller en hentet bar ikke giver en bunke beskeder."""
+        self._low = self.bar.runs_out()
+
+    @callback
+    def _tell_low(self) -> None:
+        """Sig til én gang, når noget er ved at slippe op."""
+        before, self._low = self._low, self.bar.runs_out()
+        today = dt_util.now().date().isoformat()
+        rows: dict[str, dict[str, Any]] = {}
+        for item in self.bar.data["items"]:
+            key = item["id"]
+            if not self._low.get(key) or before.get(key) is not False:
+                continue  # en ny flaske, der sættes på hylden næsten tom, er ikke en nyhed
+            if self._told.get(key) == today:
+                continue  # fortrudt og lavet igen
+            self._told[key] = today
+            same = key if item["kind"] == "other" else item["kind"]
+            if same not in rows or item["left"] > rows[same]["left"]:
+                rows[same] = item
+        for item in rows.values():
+            self.hass.bus.async_fire(
+                EVENT_LOW, {k: item[k] for k in ("id", "name", "kind", "left", "size")}
+            )
+            if self.settings["low_tell"]:
+                self._notify(self._low_message(item))
+        if rows and self.settings["low_shop"] and self._shopping_target():
+            names = [self._shop_name(item) for item in rows.values()]
+            self.hass.async_create_task(self._shop_low(names), eager_start=False)
+
+    def _low_message(self, item: dict[str, Any]) -> dict[str, Any]:
+        danish, empty = self.language() == "da", item["left"] <= 0
+        text = ("er tom." if empty else "er næsten tom.") if danish else None
+        text = text or ("is empty." if empty else "is running low.")
+        return {
+            "title": self.settings["name"],
+            "message": f"{item['name']} {text}",
+            "data": {
+                "tag": f"barmate-low-{item['id']}",
+                "group": "barmate",
+                "url": "/barmate",
+                "clickAction": "/barmate",
+            },
+        }
+
+    def _shop_name(self, item: dict[str, Any]) -> str:
+        if self.bar.kinds[item["kind"]]["u"] != "cl" or SIZE.search(item["name"]):
+            return item["name"]
+        size = f"{item['size']:g} cl".replace(".", ",")
+        return f"{item['name'][:68]} {size}"
+
+    async def _shop_low(self, names: list[str]) -> None:
+        try:
+            await self.shop(names)
+        except (BarError, HomeAssistantError, vol.Invalid) as err:
+            _LOGGER.warning("Kunne ikke skrive på indkøbslisten: %s", err)
 
     @callback
     def tell(self) -> None:
@@ -381,9 +450,13 @@ class BarMate:
     async def set_open(self, value: bool) -> None:
         """Åbn eller luk baren. Når den åbnes, startes den valgte scene."""
         was, self.open = self.open, value
-        self.tell()
+        if value == was:
+            return
+        if value:
+            self.guests.had.clear()  # en ny aften
+        await self.changed()
         scene = self.settings["scene"]
-        if value and not was and scene and self.hass.states.get(scene):
+        if value and scene and self.hass.states.get(scene):
             await self.hass.services.async_call(
                 scene.split(".")[0], "turn_on", {"entity_id": scene}, blocking=False
             )

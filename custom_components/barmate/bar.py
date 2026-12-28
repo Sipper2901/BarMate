@@ -57,6 +57,10 @@ DEFAULTS: dict[str, Any] = {
     "season": "auto",
     "days": [],
     "phones": [],
+    "low_tell": False,
+    "low_shop": False,
+    "guest_menu": [],
+    "guest_max": 0,
     "todo": "",
     "scene": "",
     "ai": "",
@@ -181,6 +185,17 @@ def _key(value: Any, what: str) -> str:
     return value
 
 
+def clean_code(value: Any) -> str:
+    """En stregkode med rigtigt kontrolciffer. En amerikansk på 12 tal får et nul foran."""
+    code = value if isinstance(value, str) else ""
+    if not re.match(r"^(\d{8}|\d{12,14})\Z", code, re.ASCII):
+        raise BarError("code")
+    total = sum(int(n) * (3 if i % 2 == 0 else 1) for i, n in enumerate(reversed(code[:-1])))
+    if (total + int(code[-1])) % 10:
+        raise BarError("code")
+    return f"0{code}" if len(code) == 12 else code
+
+
 def _round(value: float) -> float:
     """To decimaler, afrundet som i JavaScript, så skærmen og Home Assistant altid er enige."""
     return math.floor(value * 100 + 0.5) / 100
@@ -255,6 +270,8 @@ class Bar:
             item["abv"] = _number(row["abv"], 0, 96, "abv")
         if row.get("photo"):
             item["photo"] = _key(row["photo"], "photo")
+        if row.get("code"):
+            item["code"] = clean_code(row["code"])
         if row.get("opened"):
             item["opened"] = _day(row["opened"])
         if row.get("keep") is True:
@@ -270,9 +287,19 @@ class Bar:
         ing: list[list[Any]] = []
         for line in lines:
             kind, amount, role, unit = (*line, "", "")[:4] if len(line) == 2 else (*line, "")[:4]
-            if kind not in self.kinds or role not in ROLES or unit not in UNITS:
+            if (
+                (kind not in self.kinds and kind != "water")
+                or role not in ROLES
+                or unit not in UNITS
+            ):
                 raise BarError("ingredients")
             ing.append([kind, _number(amount, 0.01, 200, "amount"), role, unit])
+        if all(line[0] in ("water", "ice") for line in ing):
+            raise BarError("ingredients")
+        # Regnes altid ud, for børn får kun drinks med det mærke
+        strong = any(self.kinds[line[0]].get("abv") for line in ing if line[0] != "water")
+        tags = [t for t in row.get("tags", []) if isinstance(t, str) and KEY.match(t)]
+        tags = [t for t in dict.fromkeys(tags) if t != "zero"][:10]
         glass, how = row.get("glass", "low"), row.get("how", "build")
         colour = row.get("col", "#eebc62")
         if glass not in GLASSES or how not in METHODS or not COLOUR.match(str(colour)):
@@ -284,7 +311,7 @@ class Bar:
             "glass": glass,
             "how": how,
             "col": colour,
-            "tags": [t for t in row.get("tags", []) if isinstance(t, str) and KEY.match(t)][:10],
+            "tags": tags if strong else [*tags, "zero"],
             "ing": ing,
         }
 
@@ -317,6 +344,7 @@ class Bar:
                 "id": str(use["id"]),
                 "amt": _number(use["amt"], 0, 10_000, "amount"),
                 **({"kind": str(use["kind"])[:40]} if use.get("kind") else {}),
+                **({"opened": _day(use["opened"])} if use.get("opened") else {}),
             }
             for use in row.get("used", [])
         ]
@@ -433,6 +461,10 @@ class Bar:
             "phones": [p for p in row.get("phones") or [] if isinstance(p, str) and PHONE.match(p)][
                 :10
             ],
+            "low_tell": bool(row.get("low_tell", False)),
+            "low_shop": bool(row.get("low_shop", False)),
+            "guest_menu": self._keys(row.get("guest_menu")),
+            "guest_max": int(_number(row.get("guest_max", 0), 0, 20, "guest_max")),
             "todo": _text(row.get("todo"), 255, "todo", required=False),
             "scene": _text(row.get("scene"), 255, "scene", required=False),
             "ai": _text(row.get("ai"), 255, "ai", required=False),
@@ -440,6 +472,11 @@ class Bar:
             if isinstance(exclude, list)
             else [],
         }
+
+    @staticmethod
+    def _keys(rows: Any) -> list[str]:
+        rows = rows if isinstance(rows, list) else []
+        return list(dict.fromkeys(r for r in rows if isinstance(r, str) and KEY.match(r)))[:300]
 
     def _look(self, row: Any) -> dict[str, str]:
         """Bartenderens udseende. Det første valg i kataloget er den oprindelige."""
@@ -473,6 +510,14 @@ class Bar:
         """Sæt mængden, og husk, hvornår den åbne flaske blev åbnet."""
         before, item["left"] = item["left"], round(max(0, left), 2)
         self._opened(item, before, day)
+
+    def _use(self, item: dict[str, Any], taken: float, day: str) -> dict[str, Any]:
+        """Hæld op, og giver linjen til loggen. Datoen huskes, så den også kan fortrydes."""
+        use = {"id": item["id"], "amt": taken, "kind": item["kind"]}
+        if "opened" in item:
+            use["opened"] = item["opened"]
+        self._pour(item, item["left"] - taken, day)
+        return use
 
     def _opened(self, item: dict[str, Any], before: float, day: str) -> None:
         size, after = item["size"], item["left"]
@@ -545,7 +590,8 @@ class Bar:
             person = next(
                 (p for p in self.data["people"] if norm(p["name"]) == norm(row["who"])), None
             )
-            if person and row.get("recipe"):
+            # Drinken kan være slettet, siden den blev bestilt
+            if person and any(r["id"] == row.get("recipe") for r in self.recipes):
                 self.had(person["id"], row["recipe"])
         return [row["id"] for row in rows]
 
@@ -606,6 +652,8 @@ class Bar:
             if len(rows) + len(wanted) > limit:
                 raise BarError("full")
             for row in wanted:
+                if row.get("recipe") in renamed:  # ønsker kommer efter drinks
+                    row["recipe"] = renamed[row["recipe"]]
                 old = row["id"]
                 if old in ids:
                     row["id"] = f"own-{new_id()}" if what == "recipes" else new_id()
@@ -645,9 +693,8 @@ class Bar:
         for key, amount in checked:
             if (item := mine.get(key)) is not None:
                 taken = round(min(amount, item["left"]), 2)
-                self._pour(item, item["left"] - taken, when[:10])
+                done.append(self._use(item, taken, when[:10]))
                 worth += taken / item["size"] * item.get("price", 0)
-                done.append({"id": key, "amt": taken, "kind": item["kind"]})
             elif key.startswith("mm-"):
                 other.append({"id": key, "amt": amount})
         self._write(recipe, servings, when, done, worth)
@@ -682,11 +729,12 @@ class Bar:
         item = next((i for i in rows if i["left"] > 0 and not i.get("keep")), None)
         if item is None:
             raise BarError("empty")
-        if amount is None:
-            amount = self.open_left(item)
-        taken = round(min(_number(amount, 0.1, 10_000, "amount"), item["left"]), 2)
-        self._pour(item, item["left"] - taken, when[:10])
-        used = [{"id": item["id"], "amt": taken, "kind": item["kind"]}]
+        # Den sidste sjat kan være mindre end det, man selv må skrive
+        wanted_cl = (
+            self.open_left(item) if amount is None else _number(amount, 0.1, 10_000, "amount")
+        )
+        taken = round(min(wanted_cl, item["left"]), 2)
+        used = [self._use(item, taken, when[:10])]
         worth = taken / item["size"] * item.get("price", 0)
         log = self._write(BOTTLE, 1, when, used, worth)
         return {
@@ -717,7 +765,12 @@ class Bar:
         mine = {item["id"]: item for item in self.data["items"]}
         for use in row["used"]:
             if (item := mine.get(use["id"])) is not None:
-                self._pour(item, item["left"] + use["amt"], "")
+                size, before = item["size"], item["left"]
+                self._pour(item, before + use["amt"], "")
+                # Den gamle flaske er åben igen, så dens dato gælder og ikke den nyes
+                again = math.ceil(item["left"] / size) > math.ceil(before / size)
+                if again and use.get("opened") and round(item["left"] % size, 2):
+                    item["opened"] = use["opened"]
         for person in self.data["people"]:
             drink = person["had"].get(row["recipe"])
             if drink and (count := row.get("who", {}).get(person["id"])):
@@ -965,6 +1018,13 @@ class Bar:
             sum(i["left"] / i["size"] * i["price"] for i in self.data["items"] if "price" in i)
         )
 
+    def runs_out(self) -> dict[str, bool]:
+        """Er tingen ved at være tom? Ikke når der står en fuld af samme slags ved siden af."""
+        low = {i["id"] for i in self.low()}
+        mine = [i for i in self.data["items"] if not i.get("keep")]
+        full = {i["kind"] for i in mine if i["id"] not in low and i["kind"] != "other"}
+        return {i["id"]: i["id"] in low and i["kind"] not in full for i in mine}
+
     def low(self) -> list[dict[str, Any]]:
         limit = self.data["settings"]["low"]
         return [
@@ -1033,7 +1093,7 @@ def menumate_change(item: dict[str, Any], amount: float) -> dict[str, Any] | Non
     if unit is None or amount <= 0:
         return None
     # Frugt trækkes fra i hele stykker, når der er brugt mere end en skive
-    taken = amount / TO_CL[unit] if unit in TO_CL else round(amount)
+    taken = amount / TO_CL[unit] if unit in TO_CL else math.floor(amount + 0.5)
     if taken <= 0:
         return None
     return {"name": item["name"], "unit": unit, "change": -round(taken, 3)}

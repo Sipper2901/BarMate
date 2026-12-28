@@ -25,7 +25,7 @@ export function steps(t, cat, r, lines, nameOf, servings = 1) {
     if (measured && u !== "stk") push("p_pour", x, { note }); else out.push({ text: t("p_add", { x: `${x.amt} ${what(x)}`, v: into }), kind: x.kind, bottle: nameOf(x), note });
   };
   const list = (xs) => { const s = xs.map((x) => `${x.amt} ${what(x)}`); return s.length > 1 ? `${s.slice(0, -1).join(", ")} ${t.lang === "da" ? "og" : "and"} ${s.at(-1)}` : s[0]; };
-  const iced = ["low", "high"].includes(r.glass) || (r.glass === "wine"), mud = role("mud"), main = role("", "opt"), gar = role("gar").filter((x) => x.ing[3] !== "rim"), rim = rows.find((x) => x.ing[3] === "rim");
+  const iced = ["low", "high"].includes(r.glass) || (r.glass === "wine"), muddles = ["shake", "build"].includes(r.how), mud = muddles ? role("mud") : [], main = muddles ? role("", "opt") : role("", "opt", "mud"), gar = role("gar").filter((x) => x.ing[3] !== "rim"), rim = rows.find((x) => x.ing[3] === "rim");
   const g = servings > 1 ? t("g_many", { n: servings }) : t(`g_${r.glass}`);
   out.push({ text: t("p_glass", { g }), glass: true, note: [rim && t("p_rim"), COLD.includes(r.glass) && t("p_cold"), servings > 1 && t("p_scale", { n: servings })].filter(Boolean).join(" ") });
   const muddle = () => mud.length && out.push({ text: t("p_muddle", { x: list(mud) }), kind: mud[0].kind, bottle: "", note: mud.some((x) => ["mint", "basil"].includes(x.kind)) ? t("p_muddle_note") : "" });

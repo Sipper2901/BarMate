@@ -25,7 +25,7 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
-from . import scan
+from . import barcode, scan
 from .bar import ALCOHOL, KEY, BarError, load_catalog, new_id
 from .const import DOMAIN, PANEL_URL, SIGNAL, STATIC_URL
 from .coordinator import BarMate, BarMateEntry
@@ -136,6 +136,7 @@ async def _remove(mate: BarMate, data: dict[str, Any]) -> None:
     mate.bar.remove(data["what"], data["id"])
     if ordered:
         mate.forget_message(data["id"])
+        mate.guests.had.pop(data["id"], None)  # den blev ikke til noget og tæller ikke
     await mate.changed()
 
 
@@ -182,6 +183,10 @@ async def _make(mate: BarMate, data: dict[str, Any]) -> Any:
     return await mate.make(data["recipe"], servings, data["used"], people, data.get("stars"))
 
 
+async def _barcode(mate: BarMate, data: dict[str, Any]) -> Any:
+    return {"item": await barcode.lookup(mate.hass, mate.catalog, data["code"])}
+
+
 async def _undo(mate: BarMate, data: dict[str, Any]) -> None:
     mate.bar.undo(data.get("id"))
     await mate.changed()
@@ -206,6 +211,7 @@ async def _open(mate: BarMate, data: dict[str, Any]) -> None:
 async def _settings(mate: BarMate, data: dict[str, Any]) -> None:
     voice = mate.settings["voice"]
     mate.bar.settings(data["settings"])
+    mate.watch_low()
     if voice != mate.settings["voice"]:
         mate.voice.listen()
     await mate.changed()
@@ -224,6 +230,7 @@ async def _restore(mate: BarMate, data: dict[str, Any]) -> Any:
         mate.bar.restore(data["bar"])
         mate.voice.listen()
         added = len(mate.bar.data["items"])
+        mate.watch_low()
     await mate.changed()
     return {"added": added}
 
@@ -244,6 +251,7 @@ ACTIONS: dict[str, Action] = {
     "person": _person,
     "had": _had,
     "offers": _offers,
+    "barcode": _barcode,
     "undo": _undo,
     "shop": _shop,
     "open": _open,
@@ -469,7 +477,9 @@ def _register_services(hass: HomeAssistant) -> None:
                     "name": bar.title(recipe),
                     "count": count,
                     # På dansk, så allergier kan kontrolleres
-                    "ingredients": [bar.bar.kinds[line[0]]["da"] for line in recipe["ing"]],
+                    "ingredients": [
+                        bar.bar.kinds[line[0]]["da"] for line in recipe["ing"] if line[0] != "water"
+                    ],
                 }
                 for recipe, count in drinks
             ],
