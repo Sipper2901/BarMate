@@ -85,7 +85,8 @@ class BarMate:
         self.entry.async_on_unload(self.voice.stop)
 
     def _used_photos(self) -> set[str]:
-        rows = [*self.bar.data["items"], *self.bar.data["ratings"].values()]
+        data = self.bar.data
+        rows = [*data["items"], *data["ratings"].values(), *data["codes"].values()]
         return {row["photo"] for row in rows if row.get("photo")}
 
     async def changed(self) -> None:
@@ -283,7 +284,8 @@ class BarMate:
 
     def public(self) -> dict[str, Any]:
         return {
-            "bar": self.bar.data,
+            # De lærte stregkoder kan fylde meget, så skærmen spørger, når den skal bruge en
+            "bar": {key: rows for key, rows in self.bar.data.items() if key != "codes"},
             "kitchen": self.extra,
             "kitchen_all": [{"id": i["id"], "name": i["name"]} for i in self.kitchen],
             "open": self.open,

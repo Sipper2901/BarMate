@@ -331,7 +331,7 @@ async def test_scan(hass, hass_ws_client, tmp_path, monkeypatch):
     entry = await open_bar(hass)
     ws = await talk(hass, hass_ws_client)
     photo = "data:image/jpeg;base64,/9j/4AAQ"
-    assert (await ws("scan", image=photo))["error"]["message"] == "no_ai"
+    assert (await ws("scan", images=[photo]))["error"]["message"] == "no_ai"
     await ws.do("settings", settings={"ai": "ai_task.test"})
     hass.config.media_dirs = {"local": str(tmp_path)}
     seen = []
@@ -345,7 +345,7 @@ async def test_scan(hass, hass_ws_client, tmp_path, monkeypatch):
         return type("R", (), {"data": text})()
 
     monkeypatch.setattr("homeassistant.components.ai_task.async_generate_data", answer)
-    items = (await ws("scan", image=photo))["result"]["items"]
+    items = (await ws("scan", images=[photo]))["result"]["items"]
     assert [i["kind"] for i in items] == ["aperol"]
     assert entry.runtime_data.bar.data["items"] == []  # først når listen er godkendt
     assert len(seen[0]) == 1

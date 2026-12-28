@@ -11,17 +11,19 @@
 
 *[English version](README.en.md)*
 
-<img src="docs/img/bar.webp" width="100%" alt="Baren med tre hylder og bartenderen">
+<img src="docs/img/bar.webp" width="100%" alt="Baren med hylder og bartenderen">
 
 > **Status: første version.** Fejl og ønsker er velkomne under [Issues](https://github.com/Sipper2901/BarMate/issues).
 
 ## Det kan den
 
-🍾 **Tre hylder.** Flasker, juice og sodavand, og frugt og tilbehør. Tryk på det, du vil bruge, så viser bartenderen, hvad du kan lave.
+🍾 **Hylder, som du vil have dem.** Spiritus, likør, vin, øl, sodavand og frugt har hver sin hylde. Tryk på det, du vil bruge, så viser bartenderen, hvad du kan lave. Tryk på *Flyt rundt* for at flytte flasker, bytte om på hylderne eller lave dine egne. Alt står under hinanden, så du aldrig skal scrolle til siden.
 
-🍹 **78 drinks, også uden alkohol.** Se dem, der kan laves nu, og dem, hvor der kun mangler én ting. Mangler en flaske, foreslår den noget andet fra hylden.
+🍷 **Vinhylden.** Tryk på en vin, og se, hvad den er god til, hvor kold den skal være, og hvornår den bør drikkes. Gem land, drue, årgang, stjerner og din egen note.
 
-📝 **Egne drinks.** Skriv din egen opskrift, ret den bagefter, eller lav din egen udgave af en af de 78. Send den til en ven som tekst eller QR-kode.
+🍹 **114 drinks, også uden alkohol.** Se dem, der kan laves nu, og dem, hvor der kun mangler én ting. Mangler en flaske, foreslår den noget andet fra hylden.
+
+📝 **Egne drinks.** Skriv din egen opskrift, ret den bagefter, eller lav din egen udgave af en af de 114. Send den til en ven som tekst eller QR-kode.
 
 🫗 **Trin for trin.** Mål i cl, tid på rystningen og mængder til flere glas. Bagefter trækkes det brugte fra lageret, og du kan fortryde.
 
@@ -33,9 +35,11 @@
 
 💬 **Ønsker.** Skriv for eksempel *noget friskt med gin, ikke for sødt*. Flere kan ønske, og bartenderen finder en, der passer til alle. Det virker uden AI.
 
-📷 **Scan hylden.** Tag et foto af én eller flere flasker. AI'en læser navn, størrelse og antal, og du godkender listen, før den gemmes.
+📷 **Scan etiketten.** Tag forsiden og bagsiden af én flaske, eller flere fotos med mange flasker. AI'en skriver først af, hvad der står, og tal, der ikke står på etiketten, bliver ikke taget med. Er den i tvivl, siger den til. Du godkender altid, før noget gemmes.
 
-🏷️ **Stregkoder.** Scan koden på flasken med appens kamera eller et foto, eller skriv tallene. Navn og størrelse slås op hos Open Food Facts. En kode, du har gemt før, slås ikke op igen.
+🏷️ **Stregkoder.** Scan koden på flasken med appens kamera eller et foto, eller skriv tallene. BarMate kender knap 119.000 drikkevarer uden at bruge nettet og spørger Open Food Facts og UPCitemdb om resten. Kender ingen flasken, tager du et foto af den og scanner koden bagefter. Næste gang kender BarMate den med alt det, du har skrevet.
+
+🗂️ **217 slags i 27 kategorier.** Fra røget whisky, mezcal og sake til falernum, bitter lemon og kombucha.
 
 💰 **Barens værdi.** Skriv selv priserne, eller lad AI'en anslå dem. Skøn vises med *ca.*, og dine egne priser bliver aldrig ændret.
 
@@ -75,7 +79,7 @@ BarMate virker alene. Har du de andre, finder de selv hinanden.
 
 **[MenuMate](https://github.com/Sipper2901/MenuMate)**
 
-- Lime, juice, fløde og sukker fra MenuMates lager står på hylden med et grønt *MM* og trækkes fra, når du laver en drink.
+- Sodavand, juice, vin, øl, lime og fløde fra MenuMates lager står på den rigtige hylde med et grønt *MM* og trækkes fra, når du laver en drink.
 - Det, du mangler, kan skrives på MenuMates indkøbsliste.
 - Fra MenuMate 0.44.0 har hver ret knappen *Hvad passer til?*. Den foreslår flasker fra din bar, og vælger du en, trækkes den fra lageret. Låste flasker foreslås ikke.
 - Fra MenuMate 0.45.0 viser *Se tilbud* ugens avistilbud i nærheden på det, der mangler i baren eller til festen.
@@ -142,7 +146,8 @@ Der er også sensorer for antal drinks, flasker, næsten tomme og værdi, og hæ
 
 - Ønsker, madforslag og bartenderens smag er faste regler og ikke AI. De rammer ikke altid.
 - Alle i huset kan bruge baren. Kun administratorer kan ændre indstillinger og tømme den.
-- Stregkoder slås op på nettet hos [Open Food Facts](https://world.openfoodfacts.org) (data under ODbL). Kun tallene sendes, og kun når du selv scanner.
+- Den indbyggede database er et uddrag af [Open Food Facts](https://world.openfoodfacts.org) (data under ODbL, se [THIRD_PARTY.md](THIRD_PARTY.md)). Den er lavet af frivillige og har også fejl, så ret det, der ikke passer. Kender den ikke en stregkode, spørges Open Food Facts og [UPCitemdb](https://www.upcitemdb.com) på nettet. Kun tallene sendes, og kun når du selv scanner.
+- Rådene om vin gælder vintypen og er vejledende.
 - Alt gemmes lokalt i Home Assistant og kommer med i din sikkerhedskopi.
 - Forslag til gæster handler kun om smag. Brug dem aldrig til allergi.
 - Hvor længe en åben flaske holder smagen, er et skøn. Lugt og smag, før du bruger den.

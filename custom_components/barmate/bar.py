@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Any
 
 MAX_ITEMS = 500
+MAX_CODES = 2000  # stregkoder, baren har lært
+MAX_SHELVES = 20
 MAX_LOG = 100
 MAX_LIST = 200
 MAX_PEOPLE = 60
@@ -23,6 +25,9 @@ MAX_INGREDIENTS = 30
 ICE_KG = 0.2  # pr. drink, til glasset og shakeren
 # Nemme at lave til mange, når der ikke er noget på hylden
 PARTY_DRINKS = ("gin_tonic", "mojito", "virgin_mojito", "home_lemonade", "cranberry_fizz")
+# Det, man kan skrive om en flaske: land eller egn, drue, det fra etiketten og ens egen note
+FACTS = {"from": 60, "grape": 80, "about": 400, "note": 300}
+MAX_CODE_PHOTOS = 200
 BOTTLE = "bottle"  # i loggen: hældt op uden at være en drink
 ALCOHOL = ("spirit", "liqueur", "wine")
 NOT_REQUIRED = ("gar", "opt")
@@ -87,20 +92,28 @@ def guess(catalog: dict[str, Any], name: str, *, whole: bool = False) -> str | N
     """Det længste kendte ord, der står som et helt ord (eller starten af et) i navnet.
 
     Med whole tæller kun hele ord, så "sukkerærter" ikke bliver til sukker. Et ord for spiritus
-    vinder over frugt og juice, så "Rhubarb & Ginger Gin" er gin og ikke ingefær.
+    vinder over juice, som vinder over frugt, så "Rhubarb & Ginger Gin" er gin og ikke ingefær.
+    Ordene i "win" slår alt ("Triple Sec sirup" er sirup), og dem i "maybe" er mærker, der laver
+    flere slags, eller ord som "mango", der også står i et køkken. "*sirup" må stå sidst i et ord.
     """
     text = norm(name)
     best, size = None, 0
     for key, kind in catalog["kinds"].items():
-        for word in kind["syn"]:
-            weight = len(word) + (100 if kind["g"] in ALCOHOL else 0)
+        plain = 100 if kind["g"] in ALCOHOL else 0 if kind["g"] == "fresh" else 50
+        words = [(w, plain) for w in kind["syn"]]
+        words += [(w, 200) for w in kind.get("win", ())]
+        words += [] if whole else [(w, 25) for w in kind.get("maybe", ())]
+        for full, more in words:
+            word = full.removeprefix("*")
+            weight = len(word) + more
             if weight <= size:
                 continue
             at = text.find(word)
             while at >= 0:
                 before = text[at - 1] if at else " "
                 after = text[at + len(word)] if at + len(word) < len(text) else " "
-                if not before.isalnum() and (not after.isalnum() or (len(word) >= 5 and not whole)):
+                start = word != full or not before.isalnum()
+                if start and (not after.isalnum() or (len(word) >= 5 and not whole)):
                     best, size = key, weight
                     break
                 at = text.find(word, at + 1)
@@ -119,6 +132,10 @@ def says(text: str, word: str) -> bool:
             return True
         at = text.find(plain, at + 1)
     return False
+
+
+# De kan bruges i stedet for hinanden, men den, der mangler mørk rom, leder ikke efter hvid
+ON_THEIR_OWN = ("white_rum", "dark_rum", "bourbon", "scotch", "irish_whiskey", "southern_comfort")
 
 
 def match_offers(
@@ -142,8 +159,13 @@ def match_offers(
         parts = SPLIT.split(f"{name}, {text}" if len(text) <= 250 else name)
         seen = set()
         for part in parts:
-            kind = guess(catalog, part)
-            if kind in out and kind not in seen:
+            found = guess(catalog, part)
+            for kind in out:
+                # Krydret rom er også et tilbud til den, der mangler mørk rom
+                near = catalog["kinds"].get(kind, {}).get("alt", ())
+                fits = found == kind or (found in near and found not in ON_THEIR_OWN)
+                if not fits or kind in seen:
+                    continue
                 seen.add(kind)
                 label = " ".join(part.split())[:60]
                 out[kind].append({**offer, "name": label, "size": size.group(0) if size else ""})
@@ -247,11 +269,30 @@ class Bar:
             "wishes": keep("wishes", self._wish, MAX_LIST),
             "log": keep("log", self._log, len(log))[-MAX_LOG:] if isinstance(log, list) else [],
             "people": keep("people", self._person, MAX_PEOPLE),
+            "codes": {},
+            "shelves": self._shelves(data.get("shelves")),
         }
+        codes = data.get("codes")
+        for code, row in list((codes if isinstance(codes, dict) else {}).items())[-MAX_CODES:]:
+            try:
+                clean["codes"][clean_code(code)] = self._thing(row)
+            except (BarError, TypeError, AttributeError):
+                continue
         clean["stats"] = self._stats(data.get("stats"), clean)
         return clean
 
     # ---- kontrol af det, der kommer ind ----
+
+    def _thing(self, row: dict[str, Any]) -> dict[str, Any]:
+        """Det, en stregkode altid betyder: varen, men ikke hvor meget der er."""
+        item = self._item(row)
+        known = ("name", "kind", "size", "abv", "price", "est", "photo", *FACTS, "year")
+        return {k: item[k] for k in known if k in item}
+
+    def by_code(self, code: str) -> dict[str, Any] | None:
+        """En vare, nogen her i huset har gemt med koden, også selv om flasken er væk igen."""
+        row = self.data["codes"].get(code)
+        return {**row, "left": row["size"], "code": code} if row else None
 
     def _item(self, row: dict[str, Any]) -> dict[str, Any]:
         kind = row.get("kind")
@@ -270,6 +311,13 @@ class Bar:
             item["abv"] = _number(row["abv"], 0, 96, "abv")
         if row.get("photo"):
             item["photo"] = _key(row["photo"], "photo")
+        for key, limit in FACTS.items():
+            if text := _text(row.get(key), limit, key, required=False):
+                item[key] = text
+        if row.get("year"):
+            item["year"] = int(_number(row["year"], 1800, 2100, "year"))
+        if row.get("stars"):
+            item["stars"] = int(_number(row["stars"], 1, 5, "stars"))
         if row.get("code"):
             item["code"] = clean_code(row["code"])
         if row.get("opened"):
@@ -279,6 +327,44 @@ class Bar:
         if row.get("est") is True and "price" in item:
             item["est"] = True  # prisen er AI'ens skøn
         return item
+
+    def _shelves(self, rows: Any) -> list[dict[str, Any]]:
+        """Hylderne i den rækkefølge, de hænger, og det, nogen selv har stillet på dem.
+
+        En ting, der ikke er nævnt, står på den hylde, dens slags hører til på.
+        """
+        out: dict[str, dict[str, Any]] = {}
+        placed: set[str] = set()
+        for row in rows if isinstance(rows, list) else []:
+            key = row.get("id") if isinstance(row, dict) else None
+            if not isinstance(key, str) or not KEY.match(key) or key in out:
+                continue
+            name = _text(row.get("name"), 30, "name", required=False)
+            if key not in self.catalog["shelves"] and not name:
+                continue
+            items = row.get("items")
+            ids = [
+                i
+                for i in dict.fromkeys(items if isinstance(items, list) else [])
+                if isinstance(i, str) and 0 < len(i) <= 120 and i not in placed
+            ][: MAX_ITEMS * 2]
+            placed.update(ids)
+            out[key] = {"id": key, "items": ids, **({"name": name} if name else {})}
+            if len(out) >= MAX_SHELVES:
+                break
+        for key in self.catalog["shelves"]:
+            out.setdefault(key, {"id": key, "items": []})
+        return list(out.values())
+
+    def save_shelves(self, rows: Any) -> None:
+        """Gem hylderne. Flasker, der ikke findes mere, ryger ud. Køkkenets kan komme igen."""
+        if not isinstance(rows, list):
+            raise BarError("shelf")
+        shelves = self._shelves(rows)
+        known = {item["id"] for item in self.data["items"]}
+        for shelf in shelves:
+            shelf["items"] = [i for i in shelf["items"] if i in known or i.startswith("mm-")]
+        self.data["shelves"] = shelves
 
     def _recipe(self, row: dict[str, Any]) -> dict[str, Any]:
         lines = row.get("ing")
@@ -544,6 +630,15 @@ class Bar:
             self._put(rows, item, MAX_ITEMS)
             saved.append(item["id"])
         self.data["items"] = rows
+        codes = self.data["codes"]
+        for item in rows:
+            if item["id"] in saved and "code" in item:
+                codes.pop(item["code"], None)  # den nyeste står sidst
+                codes[item["code"]] = self._thing(item)
+        for old in list(codes)[:-MAX_CODE_PHOTOS]:
+            codes[old].pop("photo", None)
+        for old in list(codes)[:-MAX_CODES]:
+            del codes[old]
         return saved
 
     def remove(self, what: str, key: str) -> None:
@@ -624,7 +719,8 @@ class Bar:
         """Hent en sikkerhedskopi. Den skal ligne en bar, ellers røres intet."""
         if not isinstance(data, dict) or not isinstance(data.get("items"), list):
             raise BarError("backup")
-        self.data = self._clean(data)
+        # En kopieret tekst har ikke de lærte stregkoder med, så dem, der er her, bliver
+        self.data = self._clean({"codes": self.data["codes"], **data})
 
     def add_missing(self, data: dict[str, Any]) -> int:
         """Tilføj det fra en sikkerhedskopi, som ikke er her. Alt eller intet."""
@@ -633,7 +729,7 @@ class Bar:
         new = Bar(self.catalog, data).data
         result: dict[str, list[dict[str, Any]]] = {}
         renamed: dict[str, str] = {}
-        added = 0
+        added, moved = 0, {}
         for what, limit in (("items", MAX_ITEMS), ("recipes", MAX_LIST), ("wishes", MAX_LIST)):
 
             def same(row: dict[str, Any]) -> tuple[Any, ...]:
@@ -658,6 +754,8 @@ class Bar:
                 if old in ids:
                     row["id"] = f"own-{new_id()}" if what == "recipes" else new_id()
                     renamed[old] = row["id"]
+                if what == "items":
+                    moved[old] = row["id"]
             result[what] = [*rows, *wanted]
             added += len(wanted)
         known = {norm(person["name"]) for person in self.data["people"]}
@@ -665,6 +763,9 @@ class Bar:
         if len(self.data["people"]) + len(people) > MAX_PEOPLE:
             raise BarError("full")
         self.data.update(result)
+        codes = {**new["codes"], **self.data["codes"]}
+        self.data["codes"] = dict(list(codes.items())[-MAX_CODES:])
+        self._merge_shelves(new["shelves"], moved)
         mine = {recipe["id"] for recipe in self.recipes}
         ids = {person["id"] for person in self.data["people"]}
         for person in people:
@@ -679,6 +780,16 @@ class Bar:
             if key in mine:
                 self.data["ratings"].setdefault(key, rating)
         return added
+
+    def _merge_shelves(self, rows: list[dict[str, Any]], moved: dict[str, str]) -> None:
+        """De nye flasker kommer på den hylde, de stod på. Vores egne bliver stående."""
+        mine = {shelf["id"]: shelf for shelf in self.data["shelves"]}
+        for row in rows:
+            if row["id"] not in mine and len(mine) >= MAX_SHELVES:
+                continue
+            shelf = mine.setdefault(row["id"], {**row, "items": []})
+            shelf["items"] += [moved[i] for i in row["items"] if i in moved]
+        self.data["shelves"] = list(mine.values())
 
     def clear(self) -> None:
         self.data = self._clean({"settings": self.data["settings"]})
@@ -1046,10 +1157,12 @@ class Bar:
 # ---- MenuMates lager ----
 
 TO_CL = {"cl": 1.0, "dl": 10.0, "l": 100.0, "ml": 0.1, "liter": 100.0}
-ONLY_FROM_KITCHEN = ("mixer", "fresh")
 # Varer med et kendt ord i navnet, som ikke hører til i en drink
 NOT_DRINK = re.compile(
-    r"\b(cheese|ost|marmelade|jam|chips|yoghurt|skyr|kage|cake|dressing|sæbe|soap)\b"
+    r"\b(cheese|ost|marmelade|jam|chips|yoghurt|skyr|kage|cake|dressing|sæbe|soap|eddike|vinegar"
+    r"|gær|yeast|sauce|sovs|slik|candy|vingummi|bouillon|fond|stock|gelé|jelly|is|ice cream"
+    r"|kiks|biscuits?|chokolade|chocolate|te|tea|krydderi|konfekt|syltede?|pickled|tomater"
+    r"|leverpostej|paté|pølser?|sausages?|marinade|marineret|aroma|essens|essence|juleknas)\b"
 )
 
 
@@ -1064,11 +1177,7 @@ def from_menumate(catalog: dict[str, Any], rows: Any) -> list[dict[str, Any]]:
             continue
         kind = None if NOT_DRINK.search(norm(name)) else guess(catalog, name, whole=True)
         info = catalog["kinds"].get(kind or "")
-        if (
-            info is None
-            or info["g"] not in ONLY_FROM_KITCHEN
-            or (row.get("frozen") and kind != "ice")
-        ):
+        if info is None or kind == "other" or (row.get("frozen") and kind != "ice"):
             continue
         amount, unit = row.get("amount"), norm(row.get("unit") or "")
         known = isinstance(amount, int | float) and not isinstance(amount, bool)

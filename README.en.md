@@ -11,17 +11,19 @@
 
 *[Dansk udgave](README.md)*
 
-<img src="docs/img/bar-en.webp" width="100%" alt="The bar with three shelves and the bartender">
+<img src="docs/img/bar-en.webp" width="100%" alt="The bar with its shelves and the bartender">
 
 > **Status: first version.** Bugs and ideas are welcome under [Issues](https://github.com/Sipper2901/BarMate/issues).
 
 ## What it does
 
-🍾 **Three shelves.** Bottles, juice and soda, and fruit and extras. Tap what you want to use and the bartender shows what you can make.
+🍾 **Shelves your way.** Spirits, liqueurs, wine, beer, sodas and fruit each have a shelf. Tap what you want to use and the bartender shows what you can make. Tap *Rearrange* to move bottles, reorder shelves or make your own. Everything is stacked, so you never scroll sideways.
 
-🍹 **78 drinks, alcohol-free ones too.** See what you can make now and what is only one thing short. If a bottle is missing, it suggests something else from the shelf.
+🍷 **The wine shelf.** Tap a wine to see what it goes with, how cold to serve it and when to drink it. Save country, grape, vintage, stars and your own note.
 
-📝 **Your own drinks.** Write a recipe, edit it later, or make your own version of one of the 78. Send it to a friend as text or a QR code.
+🍹 **114 drinks, alcohol-free ones too.** See what you can make now and what is only one thing short. If a bottle is missing, it suggests something else from the shelf.
+
+📝 **Your own drinks.** Write a recipe, edit it later, or make your own version of one of the 114. Send it to a friend as text or a QR code.
 
 🫗 **Step by step.** Amounts in cl, a shake timer and scaling for more glasses. Afterwards what you used comes out of stock, and you can undo it.
 
@@ -33,9 +35,11 @@
 
 💬 **Wishes.** Write for example *something fresh with gin, not too sweet*. Several people can wish, and the bartender finds one that suits everyone. It works without AI.
 
-📷 **Scan the shelf.** Take a photo of one or more bottles. The AI reads name, size and count, and you approve the list before it is saved.
+📷 **Scan the label.** Photograph the front and back of one bottle, or take several photos with many bottles. The AI first copies what the label says, and numbers that aren't on the label are left out. If it is unsure, it tells you. You always approve before anything is saved.
 
-🏷️ **Barcodes.** Scan the code on the bottle with the app's camera or a photo, or type the digits. Name and size are looked up at Open Food Facts. A code you have saved before is not looked up again.
+🏷️ **Barcodes.** Scan the code on the bottle with the app's camera or a photo, or type the digits. BarMate knows almost 119,000 drinks without going online and asks Open Food Facts and UPCitemdb about the rest. If nobody knows the bottle, take a photo of it and scan the code afterwards. Next time BarMate knows it with everything you entered.
+
+🗂️ **217 kinds in 27 categories.** From peated whisky, mezcal and sake to falernum, bitter lemon and kombucha.
 
 💰 **What the bar is worth.** Enter prices yourself or let the AI estimate them. Estimates are marked *ca.*, and your own prices are never changed.
 
@@ -75,7 +79,7 @@ BarMate works on its own. If you have the others, they find each other.
 
 **[MenuMate](https://github.com/Sipper2901/MenuMate)**
 
-- Lime, juice, cream and sugar from MenuMate's stock appear on the shelf with a green *MM* and are deducted when you make a drink.
+- Soft drinks, juice, wine, beer, lime and cream from MenuMate's stock appear on the shelf with a green *MM* and are deducted when you make a drink.
 - What you are missing can go on MenuMate's shopping list.
 - From MenuMate 0.44.0 every dish has a *What goes with it?* button. It suggests bottles from your bar, and the one you choose is taken out of stock. Locked bottles are never suggested.
 - From MenuMate 0.45.0 *See offers* shows this week's nearby leaflet offers on what the bar or the party is missing.
@@ -142,7 +146,8 @@ There are also sensors for number of drinks, bottles, running low and value, and
 
 - Wishes, food suggestions and the bartender's taste are fixed rules, not AI. They won't always hit the mark.
 - Everyone in the home can use the bar. Only administrators can change settings or empty it.
-- Barcodes are looked up online at [Open Food Facts](https://world.openfoodfacts.org) (data under ODbL). Only the digits are sent, and only when you scan.
+- The built-in database is an extract of [Open Food Facts](https://world.openfoodfacts.org) (data under ODbL, see [THIRD_PARTY.md](THIRD_PARTY.md)). Volunteers make it and it has mistakes, so correct what is wrong. If it doesn't know a barcode, Open Food Facts and [UPCitemdb](https://www.upcitemdb.com) are asked online. Only the digits are sent, and only when you scan.
+- The wine advice is about the type of wine and is only a guide.
 - Everything is stored locally in Home Assistant and is part of your backup.
 - The recipes are in [`catalog.json`](custom_components/barmate/frontend/catalog.json). New ones are welcome.
 

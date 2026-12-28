@@ -12,7 +12,8 @@ Mückstein 80 Inländerrom|Glengarry Highland Single Malt
 Jägermeister|Cointreau L'Unique|Blandy's Rich Madeira|Baileys Irish Cream|Stroh Jagertee
 Marsala Superiore|Koskenkorva Mojito|Koskenkorva Vodka|Bacardi Gold|Bacardi|Southern Comfort
 Fine Old Tawny|Rémy Martin VSOP|Bottega Limoncino|Ron Pampero Blanco|Ginger beer|limesaft|LIME
-Fever-Tree Tonic|rom|Coca-Cola|Original|Romance|Ginseng|Æblejuice|piskefløde|7 Up|Maker’s Mark"""
+Fever-Tree Tonic|rom|Coca-Cola|Original|Romance|Ginseng|Æblejuice|piskefløde|7 Up|Maker’s Mark
+Hindbærsirup|Monin Triple Sec|Mango|Schweppes Lemon|Gin & Tonic"""
 
 DISHES = ["Laks med dild", "Bøf med løg", "Tacos", "Pandekager", "Grød", "Kylling i karry", "Salat"]
 

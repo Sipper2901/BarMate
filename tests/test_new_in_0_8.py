@@ -234,13 +234,63 @@ async def test_look_up(hass, entry, ws, aioclient_mock):  # noqa: F811
     assert item == {"name": "Aperol", "kind": "aperol", "size": 70, "left": 70, "code": CODE}
     assert (await ws.do("items", items=[item]))["success"]
     assert (await ws.do("barcode", code="hej"))["error"]["message"] == "code"
+    # Koden er lært, så den kendes uden nettet, også når flasken er væk igen
     aioclient_mock.clear_requests()
-    aioclient_mock.get(url, status=404)
-    assert (await ws.do("barcode", code=CODE))["result"] == {"item": None}
-    for broken in ({"status": 500}, {"text": "<html>"}, {"exc": TimeoutError}):
+    entry.runtime_data.bar.data["items"] = []
+    assert (await ws.do("barcode", code=CODE))["result"]["item"] == item
+    assert barcode.guess(CATALOG, "Fisk", whole=True) is barcode.guess(CATALOG, "Mango", whole=True)
+
+
+async def test_the_second_database(hass, entry, ws, aioclient_mock, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(barcode, "PAUSE", 0)
+    url = barcode.URL.format(code=CODE)
+    row = {
+        "title": "Finest Call Mojito Mix, 1 L",
+        "brand": "Finest Call",
+        "size": "",
+        "category": 3,
+    }
+    for first in ({"status": 404}, {"status": 503}, {"text": "<html>"}, {"exc": TimeoutError}):
         aioclient_mock.clear_requests()
-        aioclient_mock.get(url, **broken)
-        assert (await ws.do("barcode", code=CODE))["error"]["message"] == "lookup"
+        aioclient_mock.get(url, **first)
+        aioclient_mock.get(barcode.OTHER, text=json.dumps({"code": "OK", "items": [row]}))
+        item = (await ws.do("barcode", code=CODE))["result"]["item"]
+        assert item["name"] == "Finest Call Mojito Mix" and item["kind"] == "cocktail_mix"
+        assert item["size"] == 100 and item["code"] == CODE
+    for other in ({"status": 429}, {"text": '{"items": []}'}, {"text": '{"items": [3]}'}):
+        aioclient_mock.clear_requests()
+        aioclient_mock.get(url, status=404)
+        aioclient_mock.get(barcode.OTHER, **other)
+        assert (await ws.do("barcode", code=CODE))["result"] == {"item": None}
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(url, status=500)
+    aioclient_mock.get(barcode.OTHER, status=404)
+    assert (await ws.do("barcode", code=CODE))["error"]["message"] == "lookup"
+
+
+@pytest.mark.parametrize(
+    ("name", "kind"),
+    [
+        ("Monin Triple Sec Sirup", "syrup"),
+        ("Teisseire Sirop de Grenadine", "grenadine"),
+        ("Hindbærsirup", "raspberry_syrup"),
+        ("Bombay Sapphire Gin & Tonic", "ready"),
+        ("Fever-Tree Mojito Mixer", "mojito_mix"),
+        ("Captain Morgan Spiced Gold", "spiced_rum"),
+        ("Malibu", "coconut_liqueur"),
+        ("Fanta Orange", "orange_soda"),
+        ("Schweppes Lemon", "lemonade"),
+        ("Schweppes Indian Tonic Water", "tonic"),
+        ("Rynkeby Hyldeblomst", "elderflower"),
+        ("Red Bull Energy Drink", "energy"),
+        ("Tanqueray Alcohol Free 0.0%", "zero_spirit"),
+        ("Bols Strawberry", "strawberry_liqueur"),
+        ("Bols Blue Curaçao", "blue_curacao"),
+        ("Tuborg Grøn Pilsner", "beer"),
+    ],
+)
+def test_many_kinds_are_known(name, kind):
+    assert barcode.guess(CATALOG, name) == kind
 
 
 async def test_new_settings_survive_a_backup(entry, ws):  # noqa: F811
