@@ -317,6 +317,7 @@ class Bar:
                 "id": str(use["id"]),
                 "amt": _number(use["amt"], 0, 10_000, "amount"),
                 **({"kind": str(use["kind"])[:40]} if use.get("kind") else {}),
+                **({"opened": _day(use["opened"])} if use.get("opened") else {}),
             }
             for use in row.get("used", [])
         ]
@@ -474,6 +475,14 @@ class Bar:
         before, item["left"] = item["left"], round(max(0, left), 2)
         self._opened(item, before, day)
 
+    def _use(self, item: dict[str, Any], taken: float, day: str) -> dict[str, Any]:
+        """Hæld op, og giver linjen til loggen. Datoen huskes, så den også kan fortrydes."""
+        use = {"id": item["id"], "amt": taken, "kind": item["kind"]}
+        if "opened" in item:
+            use["opened"] = item["opened"]
+        self._pour(item, item["left"] - taken, day)
+        return use
+
     def _opened(self, item: dict[str, Any], before: float, day: str) -> None:
         size, after = item["size"], item["left"]
         if self.kinds[item["kind"]]["u"] != "cl" or not round(after % size, 2):
@@ -545,7 +554,8 @@ class Bar:
             person = next(
                 (p for p in self.data["people"] if norm(p["name"]) == norm(row["who"])), None
             )
-            if person and row.get("recipe"):
+            # Drinken kan være slettet, siden den blev bestilt
+            if person and any(r["id"] == row.get("recipe") for r in self.recipes):
                 self.had(person["id"], row["recipe"])
         return [row["id"] for row in rows]
 
@@ -606,6 +616,8 @@ class Bar:
             if len(rows) + len(wanted) > limit:
                 raise BarError("full")
             for row in wanted:
+                if row.get("recipe") in renamed:  # ønsker kommer efter drinks
+                    row["recipe"] = renamed[row["recipe"]]
                 old = row["id"]
                 if old in ids:
                     row["id"] = f"own-{new_id()}" if what == "recipes" else new_id()
@@ -645,9 +657,8 @@ class Bar:
         for key, amount in checked:
             if (item := mine.get(key)) is not None:
                 taken = round(min(amount, item["left"]), 2)
-                self._pour(item, item["left"] - taken, when[:10])
+                done.append(self._use(item, taken, when[:10]))
                 worth += taken / item["size"] * item.get("price", 0)
-                done.append({"id": key, "amt": taken, "kind": item["kind"]})
             elif key.startswith("mm-"):
                 other.append({"id": key, "amt": amount})
         self._write(recipe, servings, when, done, worth)
@@ -682,11 +693,12 @@ class Bar:
         item = next((i for i in rows if i["left"] > 0 and not i.get("keep")), None)
         if item is None:
             raise BarError("empty")
-        if amount is None:
-            amount = self.open_left(item)
-        taken = round(min(_number(amount, 0.1, 10_000, "amount"), item["left"]), 2)
-        self._pour(item, item["left"] - taken, when[:10])
-        used = [{"id": item["id"], "amt": taken, "kind": item["kind"]}]
+        # Den sidste sjat kan være mindre end det, man selv må skrive
+        wanted_cl = (
+            self.open_left(item) if amount is None else _number(amount, 0.1, 10_000, "amount")
+        )
+        taken = round(min(wanted_cl, item["left"]), 2)
+        used = [self._use(item, taken, when[:10])]
         worth = taken / item["size"] * item.get("price", 0)
         log = self._write(BOTTLE, 1, when, used, worth)
         return {
@@ -717,7 +729,12 @@ class Bar:
         mine = {item["id"]: item for item in self.data["items"]}
         for use in row["used"]:
             if (item := mine.get(use["id"])) is not None:
-                self._pour(item, item["left"] + use["amt"], "")
+                size, before = item["size"], item["left"]
+                self._pour(item, before + use["amt"], "")
+                # Den gamle flaske er åben igen, så dens dato gælder og ikke den nyes
+                again = math.ceil(item["left"] / size) > math.ceil(before / size)
+                if again and use.get("opened") and round(item["left"] % size, 2):
+                    item["opened"] = use["opened"]
         for person in self.data["people"]:
             drink = person["had"].get(row["recipe"])
             if drink and (count := row.get("who", {}).get(person["id"])):
@@ -1033,7 +1050,7 @@ def menumate_change(item: dict[str, Any], amount: float) -> dict[str, Any] | Non
     if unit is None or amount <= 0:
         return None
     # Frugt trækkes fra i hele stykker, når der er brugt mere end en skive
-    taken = amount / TO_CL[unit] if unit in TO_CL else round(amount)
+    taken = amount / TO_CL[unit] if unit in TO_CL else math.floor(amount + 0.5)
     if taken <= 0:
         return None
     return {"name": item["name"], "unit": unit, "change": -round(taken, 3)}

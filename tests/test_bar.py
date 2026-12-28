@@ -525,3 +525,47 @@ def test_festen_roerer_ikke_hylden() -> None:
     plan = bar.party([(bar.recipe("gin_tonic"), 10)])
     assert dict(plan["buy"]) == {"gin": 1, "tonic": 2, "lime": 3} and plan["ice"] == 2
     assert bar.data["items"][0]["left"] == 20
+
+
+def test_undo_gives_the_old_bottle_its_date_back():
+    rows = [bottle("gin", 4, opened="2026-12-01"), bottle("vodka", 72, opened="2026-12-01")]
+    bar = Bar(CATALOG, {"items": rows})
+    used = [{"id": "gin", "amt": 4}, {"id": "vodka", "amt": 6}]
+    bar.made("gin_tonic", 1, used, "2026-12-28T20:00:00")
+    gin, vodka = bar.data["items"]
+    assert "opened" not in gin and vodka["opened"] == "2026-12-28"
+    bar = Bar(CATALOG, bar.data)  # datoen overlever også en genstart
+    bar.undo()
+    assert [i["opened"] for i in bar.data["items"]] == ["2026-12-01", "2026-12-01"]
+    # Det samme gælder en flaske, MenuMate har brugt af
+    log = bar.use_bottle("gin", None, "2026-12-28T20:00:00")["log"]
+    bar.undo(log)
+    assert bar.data["items"][0]["opened"] == "2026-12-01"
+
+
+def test_the_last_drop_can_be_used():
+    bar = Bar(CATALOG, {"items": [bottle("gin", 0.05)]})
+    assert bar.use_bottle("gin", None, "2026-12-28T20:00:00")["left"] == 0
+
+
+def test_an_order_for_a_deleted_drink_can_still_be_served():
+    bar = Bar(CATALOG, {"people": [{"id": "anna", "name": "Anna"}]})
+    wish = bar.wish({"who": "Anna", "text": "Husets", "recipe": "own-gone", "order": True})
+    assert bar.serve([wish["id"]]) == [wish["id"]]
+    assert bar.data["people"][0]["had"] == {}
+
+
+def test_half_a_lime_counts_as_a_whole_one():
+    lime = {"name": "lime", "unit": "stk"}
+    taken = [menumate_change(lime, n) for n in (0.1, 0.5, 1.5, 2.5)]
+    assert [t and t["change"] for t in taken] == [None, -1, -2, -3]
+
+
+def test_a_wish_follows_its_drink_from_a_backup():
+    def own(name):
+        return {"id": "own-1", "name": name, "ing": [["gin", 4]]}
+
+    bar = Bar(CATALOG, {"recipes": [own("Min")]})
+    wish = {"text": "Din", "recipe": "own-1"}
+    bar.add_missing({"items": [], "recipes": [own("Din")], "wishes": [wish]})
+    assert bar.recipe(bar.data["wishes"][0]["recipe"])["name"] == "Din"

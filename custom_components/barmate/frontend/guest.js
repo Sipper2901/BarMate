@@ -57,7 +57,7 @@ async function order() {
     if (!res.ok) throw new Error(data.message);
     me.orders = [...me.orders, { id: data.id, name: r ? title(r) : text.trim().replace(/^./u, (x) => x.toUpperCase()) }].slice(-5); menu.waiting.push(data.id); pick = text = ""; keep(); scrollTo({ top: 0, behavior: "smooth" });
   } catch (e) { error = t(["who", "busy", "recipe", "closed"].includes(e.message) ? e.message : "other"); }
-  busy = false; draw(); load();
+  busy = false; if (menu) draw(); load(); // linket kan være skiftet imens
 }
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b || !menu) return;
