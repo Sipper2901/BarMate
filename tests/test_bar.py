@@ -569,3 +569,13 @@ def test_a_wish_follows_its_drink_from_a_backup():
     wish = {"text": "Din", "recipe": "own-1"}
     bar.add_missing({"items": [], "recipes": [own("Din")], "wishes": [wish]})
     assert bar.recipe(bar.data["wishes"][0]["recipe"])["name"] == "Din"
+
+
+def test_use_bottle_takes_the_open_one():
+    rows = [
+        {**bottle("gin", 70, size=70), "id": "a", "name": "Gin"},
+        {**bottle("gin", 20, size=70), "id": "b", "name": "Gin"},
+    ]
+    bar = Bar(CATALOG, {"items": rows})
+    assert bar.use_bottle("gin", None, "nu")["id"] == "b"
+    assert bar.use_bottle("gin", 5, "nu")["id"] == "a"

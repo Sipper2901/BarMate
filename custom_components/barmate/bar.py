@@ -726,7 +726,12 @@ class Bar:
             raise BarError("bottle")
         if all(i.get("keep") for i in rows):
             raise BarError("locked")
-        item = next((i for i in rows if i["left"] > 0 and not i.get("keep")), None)
+        # Den, der er taget mest af, er den åbne
+        item = min(
+            (i for i in rows if i["left"] > 0 and not i.get("keep")),
+            key=lambda i: (not round(i["left"] % i["size"], 2), i["left"] / i["size"], i["id"]),
+            default=None,
+        )
         if item is None:
             raise BarError("empty")
         # Den sidste sjat kan være mindre end det, man selv må skrive
