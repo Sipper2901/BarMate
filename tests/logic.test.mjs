@@ -161,3 +161,21 @@ test("ens bestillinger bliver til én seddel", () => {
   const w = (id, recipe, order = true) => ({ id, recipe, order, who: id });
   assert.deepEqual(L.tickets([w("a", "mojito"), w("b", ""), w("c", "mojito"), w("d", ""), w("e", "mojito", false)]).map((k) => [k.recipe, k.rows.map((r) => r.id).join("")]), [["mojito", "ac"], ["", "b"], ["", "d"]]);
 });
+
+test("alle bartendere kan tegnes, og alle valg har en tekst", () => {
+  const da = translator("da"), en = translator("en");
+  for (const [key, list] of Object.entries(cat.looks)) {
+    for (const t of [da, en]) assert.ok(t.has(`k_${key}`));
+    for (const v of list) {
+      if (A.SWATCH[key]) { assert.match(A.SWATCH[key][v], /^#[0-9a-f]{6}$/); if (key !== "skin") assert.ok(da.has(`c_${v}`), v); } else assert.ok(da.has(`k_${key}_${v}`), v);
+      for (const mood of ["idle", "love", "sick", "fire", "shake"]) for (const hat of [{}, ...Object.values(SEA.HATS)]) assert.doesNotMatch(A.keeper(mood, "Bo", hat, { [key]: v }), /undefined|NaN|\{skin\}/, `${key} ${v}`);
+    }
+    if (A.SWATCH[key]) assert.deepEqual(Object.keys(A.SWATCH[key]).sort(), [...list].sort());
+  }
+  for (const k of A.KEEPERS) for (const [key, v] of Object.entries(k)) assert.ok(cat.looks[key].includes(v), `${key} ${v}`);
+  for (const [key, list] of Object.entries(cat.looks)) assert.equal(A.KEEPERS[0][key], list[0]);
+});
+test("årstidens drinks findes i kataloget", () => {
+  const src = fs.readFileSync(new URL("../custom_components/barmate/frontend/season.js", import.meta.url), "utf8").match(/const TASTE = (\{.*\});/)[1];
+  for (const [ids] of Object.values(new Function(`return ${src}`)())) for (const id of ids) assert.ok(by(id), id);
+});

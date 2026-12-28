@@ -45,6 +45,7 @@ ENTITIES = {"todo": ("todo",), "scene": ("scene", "script"), "ai": ("ai_task",)}
 DEFAULTS: dict[str, Any] = {
     "name": "BarMate",
     "keeper": "",
+    "look": {},
     "language": "auto",
     "low": 25,
     "menumate": True,
@@ -218,7 +219,7 @@ class Bar:
         try:
             settings = self._settings({**DEFAULTS, **(data.get("settings") or {})})
         except (BarError, TypeError):
-            settings = copy.deepcopy(DEFAULTS)
+            settings = self._settings(copy.deepcopy(DEFAULTS))
         log = data.get("log")
         clean = {
             "settings": settings,
@@ -307,8 +308,7 @@ class Bar:
             out["at"] = _text(row.get("at"), 40, "at", required=False)
         return out
 
-    @staticmethod
-    def _log(row: dict[str, Any]) -> dict[str, Any]:
+    def _log(self, row: dict[str, Any]) -> dict[str, Any]:
         used = [
             {
                 "id": str(use["id"]),
@@ -324,6 +324,15 @@ class Bar:
             "servings": int(_number(row.get("servings", 1), 1, 24, "servings")),
             "at": _text(row.get("at"), 40, "at", required=False),
             "used": used,
+            **({"who": who} if (who := self._who(row.get("who"))) else {}),
+        }
+
+    @staticmethod
+    def _who(rows: Any) -> dict[str, int]:
+        """Hvem der fik drinken, og hvor mange, så det kan fortrydes."""
+        return {
+            _key(key, "who"): int(_number(n, 1, 10_000, "who"))
+            for key, n in (rows if isinstance(rows, dict) else {}).items()
         }
 
     def _person(self, row: dict[str, Any]) -> dict[str, Any]:
@@ -410,6 +419,7 @@ class Bar:
         return {
             "name": _text(row.get("name"), 24, "name", required=False) or DEFAULTS["name"],
             "keeper": _text(row.get("keeper"), 14, "keeper", required=False),
+            "look": self._look(row.get("look")),
             "language": language,
             "low": int(_number(row.get("low", 25), 5, 90, "low")),
             "menumate": bool(row.get("menumate", True)),
@@ -427,6 +437,12 @@ class Bar:
             if isinstance(exclude, list)
             else [],
         }
+
+    def _look(self, row: Any) -> dict[str, str]:
+        """Bartenderens udseende. Det første valg i kataloget er den oprindelige."""
+        row = row if isinstance(row, dict) else {}
+        looks = self.catalog["looks"].items()
+        return {key: row[key] if row.get(key) in known else known[0] for key, known in looks}
 
     @staticmethod
     def _days(rows: Any) -> list[dict[str, str]]:
@@ -582,7 +598,8 @@ class Bar:
 
             rows = self.data[what]
             known, ids = {same(row) for row in rows}, {row["id"] for row in rows}
-            wanted = [row for row in new[what] if same(row) not in known]
+            # En gammel bestilling skal ikke dukke op på barskærmen igen
+            wanted = [r for r in new[what] if same(r) not in known and not r.get("order")]
             if len(rows) + len(wanted) > limit:
                 raise BarError("full")
             for row in wanted:
@@ -592,8 +609,20 @@ class Bar:
                     renamed[old] = row["id"]
             result[what] = [*rows, *wanted]
             added += len(wanted)
+        known = {norm(person["name"]) for person in self.data["people"]}
+        people = [person for person in new["people"] if norm(person["name"]) not in known]
+        if len(self.data["people"]) + len(people) > MAX_PEOPLE:
+            raise BarError("full")
         self.data.update(result)
         mine = {recipe["id"] for recipe in self.recipes}
+        ids = {person["id"] for person in self.data["people"]}
+        for person in people:
+            if person["id"] in ids:
+                person["id"] = new_id()
+            had = {renamed.get(key, key): drink for key, drink in person["had"].items()}
+            person["had"] = {key: drink for key, drink in had.items() if key in mine}
+            self.data["people"].append(person)
+        added += len(people)
         for old, rating in new["ratings"].items():
             key = renamed.get(old, old)
             if key in mine:
@@ -686,6 +715,12 @@ class Bar:
         for use in row["used"]:
             if (item := mine.get(use["id"])) is not None:
                 self._pour(item, item["left"] + use["amt"], "")
+        for person in self.data["people"]:
+            drink = person["had"].get(row["recipe"])
+            if drink and (count := row.get("who", {}).get(person["id"])):
+                drink["n"] = max(0, drink["n"] - count)
+                if not drink["n"] and not drink["stars"]:
+                    del person["had"][row["recipe"]]
 
     # ---- opslag ----
 

@@ -188,6 +188,22 @@ async def test_who_had_it_counts_once(entry, ws, page):  # noqa: F811
     assert had == {"Anna": {"n": 1, "stars": 5}, "Bo": {"n": 1, "stars": 5}}
 
 
+async def test_undo_also_takes_the_drink_back_from_the_guest(entry, ws, page):  # noqa: F811
+    bar = entry.runtime_data.bar
+    await ws.do("open", open=True)
+    anna = (await ws.do("person", person={"name": "Anna"}))["result"]["id"]
+    bo = (await ws.do("person", person={"name": "Bo"}))["result"]["id"]
+    for _ in range(2):
+        await page.order(who="Anna", recipe="gin_tonic")
+    made = await ws.do("make", recipe="gin_tonic", servings=3, used=[], who=[bo])
+    assert bar.data["log"][-1]["who"] == {anna: 2, bo: 1}
+    await ws.do("had", id=bo, recipe="gin_tonic", stars=4)
+    assert type(bar)(bar.catalog, bar.data).data["log"] == bar.data["log"]
+    await ws.do("undo", id=made["result"]["log"])
+    had = {p["name"]: p["had"] for p in bar.data["people"]}
+    assert had == {"Anna": {}, "Bo": {"gin_tonic": {"n": 0, "stars": 4}}}
+
+
 async def test_guests_never_see_who_is_celebrated(entry, ws, page):  # noqa: F811
     today = f"{dt_util.now():%m-%d}"
     await ws.do("settings", settings={"days": [{"day": today, "name": "Hemmelig"}]})

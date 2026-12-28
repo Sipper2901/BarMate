@@ -415,6 +415,46 @@ def test_taste_of_a_guest():
     assert bar.data["people"] == []
 
 
+def test_guests_come_along_when_a_backup_is_added():
+    bar = Bar(CATALOG, {})
+    anna = bar.save_person({"name": "Anna", "likes": "surt"})
+    own = {"id": "own-1", "name": "Bos", "ing": [["gin", 5]]}
+    bar.save_recipe({**own, "name": "Min egen"})
+    had = {"own-1": {"n": 2, "stars": 5}, "mojito": {"n": 1}, "slettet": {"n": 3}}
+    file = {
+        "items": [],
+        "recipes": [own],
+        "wishes": [{"who": "Bo", "text": "Mojito", "recipe": "mojito", "order": True}],
+        "people": [{"id": "x", "name": "ANNA", "likes": "sødt"}, {"id": anna, "name": "Bo"}],
+    }
+    file["people"][1]["had"] = had
+    assert bar.add_missing(file) == 2  # Bo og hans drink, men ikke den gamle bestilling
+    assert bar.data["wishes"] == []
+    first, bo = bar.data["people"]
+    assert first["likes"] == "surt" and bo["name"] == "Bo" and bo["id"] != anna
+    key = bar.data["recipes"][1]["id"]
+    assert bo["had"] == {key: {"n": 2, "stars": 5}, "mojito": {"n": 1, "stars": 0}}
+    assert bar.add_missing(file) == 0
+    many = [{"name": f"nr {n}"} for n in range(60)]
+    before = json.dumps(bar.data)
+    with pytest.raises(BarError):
+        bar.add_missing({"items": [bottle("gin")], "people": many})
+    assert json.dumps(bar.data) == before
+
+
+def test_the_look_of_the_bartender():
+    bar = Bar(CATALOG, {})
+    first = {key: known[0] for key, known in CATALOG["looks"].items()}
+    assert bar.data["settings"]["look"] == first
+    bar.settings({"look": {"hair": "bun", "skin": 5, "beard": "<svg>", "andet": "x"}})
+    assert bar.data["settings"]["look"] == {**first, "hair": "bun"}
+    bar.settings({"low": 10})
+    assert bar.data["settings"]["look"]["hair"] == "bun"
+    for bad in ("x", None, ["hair"], {"hair": ["bun"]}):
+        assert Bar(CATALOG, {"settings": {"look": bad}}).data["settings"]["look"] == first
+    assert Bar(CATALOG, {"settings": {"language": "xx"}}).data["settings"]["look"] == first
+
+
 def test_settings_for_decorations_and_phones():
     bar = Bar(CATALOG, {})
     days = [

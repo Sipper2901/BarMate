@@ -23,7 +23,9 @@
 
 🫗 **Trin for trin.** Mål i cl, tid på rystningen og mængder til flere glas. Bagefter trækkes det brugte fra lageret, og du kan fortryde.
 
-🧔 **Bland selv.** Hold på en flaske for at hælde, ryst, og servér. Bartenderen siger, hvad der mangler, før du bruger af de gode flasker. Du kan selv give ham et navn.
+🧔 **Bland selv.** Hold på en flaske for at hælde, ryst, og servér. Bartenderen siger, hvad der mangler, før du bruger af de gode flasker.
+
+🧑‍🎤 **Vælg din bartender.** Tryk på bartenderen, og vælg mellem tolv færdige, eller lav din egen med hår, skæg, hudfarve, briller og forklæde. Giv også gerne et navn.
 
 🎡 **Lykkehjul.** Lad hjulet vælge mellem det, du kan lave, dine favoritter, ønskerne eller drinks uden alkohol.
 
@@ -58,6 +60,8 @@
 <table><tr><td width="50%"><img src="docs/img/drinks.webp" width="100%" alt="Drinks, der kan laves nu"></td><td width="50%"><img src="docs/img/trin.webp" width="100%" alt="Trin for trin"></td></tr><tr><td><img src="docs/img/bland.webp" width="100%" alt="Bland selv"></td><td><img src="docs/img/hjul.webp" width="100%" alt="Lykkehjulet"></td></tr></table>
 
 <img src="docs/img/pynt.webp" width="100%" alt="Baren pyntet til jul, nytår, påske og halloween">
+
+<img src="docs/img/bartendere.webp" width="100%" alt="Tolv bartendere at vælge imellem">
 
 ## Sammen med MenuMate og RoomMate
 

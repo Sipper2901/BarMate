@@ -9,7 +9,7 @@ import { SEASONS, DAYS, HATS, season, seasonal, garland, falling, stand } from "
 const { esc, icon } = A, CSS_escape = (s) => String(s).replace(/["\\]/g, "\\$&");
 const VIEWS = ["bar", "drinks", "mix", "wheel", "wishes", "stock"], VIEW_ICON = { bar: "bar", drinks: "drinks", mix: "mix", wheel: "wheel", wishes: "wish", stock: "stock" };
 const ALCOHOL = ["spirit", "liqueur", "wine"], SHELVES = [["bottles", ALCOHOL], ["mixers", ["mixer"]], ["fresh", ["fresh"]]], CAP = 40;
-const ONCE = ["itemsave", "itemdel", "foundsave", "pastego", "mixsave", "wishadd", "wishdel", "finish", "one", "tick", "recdel", "shop", "want", "setsave", "undo", "mmhide", "wipe", "open", "settings", "sign", "partyshop", "gueston", "guestoff", "guestnew", "served", "personsave", "persondel", "pstar", "offers"], FORMS = ["guide", "item", "paste", "settings", "savemix", "found", "party", "person"];
+const ONCE = ["itemsave", "itemdel", "foundsave", "pastego", "mixsave", "wishadd", "wishdel", "finish", "one", "tick", "recdel", "shop", "want", "setsave", "undo", "mmhide", "wipe", "open", "settings", "sign", "partyshop", "gueston", "guestoff", "guestnew", "served", "personsave", "persondel", "pstar", "keepersave"], FORMS = ["guide", "item", "paste", "settings", "savemix", "found", "party", "person", "keeper"];
 const CATALOG = new URL("./catalog.json", import.meta.url).href;
 let catalog;
 const loadCatalog = () => (catalog ||= fetch(CATALOG).then((r) => { if (!r.ok) throw new Error("catalog"); return r.json(); }).catch((e) => { catalog = null; throw e; }));
@@ -83,7 +83,8 @@ class Base extends HTMLElement {
     const dish = this.s.bar.settings.pair && this.s.links.menumate ? this.backend.dinner : "", hit = dish && L.pairFood(this.cat, this.items, this.recipes, dish);
     return hit ? { dish, ...hit } : null;
   }
-  man(mood) { return A.keeper(mood, this.s?.bar.settings.keeper, HATS[this.season().key]); }
+  // Om sommeren og vinteren er det kun ham med hue, der skifter. Ellers så man aldrig den frisure, der er valgt.
+  man(mood) { const S = this.s?.bar.settings, key = this.season().key, own = ["winter", "summer"].includes(key) && (S?.look?.hair || "cap") !== "cap"; return A.keeper(mood, S?.keeper, own ? {} : HATS[key], S?.look); }
   // Årstid eller højtid. Regnes om, når dagen skifter.
   season() { const S = this.s?.bar.settings, key = `${L.today()}|${S?.season}|${JSON.stringify(S?.days)}`; if (this._seaFor !== key) { this._seaFor = key; this._sea = S ? season(new Date(), S.days, S.season) : { key: "", names: [] }; } return this._sea; }
   evening() { const h = new Date().getHours(); return h >= 17 || h < 5; }
@@ -105,10 +106,11 @@ class BarMatePanel extends Base {
     root.addEventListener("keydown", (e) => { if (e.key === "Escape" && this.sheet) this.closeSheet(); });
     // En besked på telefonen åbner /barmate#board, også når baren allerede er åben
     this._place = () => { if (location.hash === "#board" && this.u.view !== "board") { this.closeSheet(); this.u.view = "board"; this.boardMode(true); this.render(); } };
+    this._awake = () => { if (!document.hidden) this.awake(); };
     this._lost = () => this.release(); this.main = this.$("main");
   }
-  connectedCallback() { this.waiting(true); super.connectedCallback(); this._place(); for (const x of ["location-changed", "hashchange"]) window.addEventListener(x, this._place); window.addEventListener("blur", this._lost); window.addEventListener("pointerup", this._lost); }
-  disconnectedCallback() { super.disconnectedCallback(); for (const x of ["location-changed", "hashchange"]) window.removeEventListener(x, this._place); window.removeEventListener("blur", this._lost); window.removeEventListener("pointerup", this._lost); }
+  connectedCallback() { this.waiting(true); super.connectedCallback(); this._place(); this.awake(); document.addEventListener("visibilitychange", this._awake); for (const x of ["location-changed", "hashchange"]) window.addEventListener(x, this._place); window.addEventListener("blur", this._lost); window.addEventListener("pointerup", this._lost); }
+  disconnectedCallback() { super.disconnectedCallback(); document.removeEventListener("visibilitychange", this._awake); for (const x of ["location-changed", "hashchange"]) window.removeEventListener(x, this._place); window.removeEventListener("blur", this._lost); window.removeEventListener("pointerup", this._lost); }
   stopAll() { this.release(); clearInterval(this.boardClock); clearInterval(this.clock); clearTimeout(this.spinT); this.spinning = false; this.unlock(); }
   waiting(first) { if (!this.s) this.main.innerHTML = `<p class="wait">${this.t(first ? "loading" : "lost")}</p>`; }
 
@@ -116,6 +118,7 @@ class BarMatePanel extends Base {
   render() {
     if (!this.s) return;
     if (this.holding || this.spinning) { this.late = true; return; }
+    if (this.u.offersDay !== L.today()) this.u.offers = undefined; // en tablet kan stå åben i ugevis
     const { t, u } = this, keep = [...this.shadowRoot.querySelectorAll("[data-keep]")].map((e) => [e.dataset.keep, e.scrollLeft, e.scrollTop]), active = this.shadowRoot.activeElement, focus = active?.id && this.main.contains(active) ? [active.id, active.selectionStart] : null, top = this.main.scrollTop;
     u.sel = u.sel.filter((id) => this.items.some((i) => i.id === id && i.left > 0));
     this.$("header").innerHTML = `${this._hass ? `<button class="round menu" data-a="menu" aria-label="Menu">${icon("menu")}</button>` : ""}<button class="sign" data-a="sign" title="${t("bar_name")}"><span>${esc(this.s.bar.settings.name)}</span></button><button class="lamp${this.s.open ? " on" : ""}" data-a="open" aria-pressed="${this.s.open}"><i></i><span>${t(this.s.open ? "is_open" : "is_closed")}</span></button><button class="round" data-a="settings" aria-label="${t("settings")}">${icon("gear")}</button>`;
@@ -125,7 +128,7 @@ class BarMatePanel extends Base {
     for (const [k, x, y] of keep) { const e = this.shadowRoot.querySelector(`main [data-keep="${k}"]`); if (e) { e.scrollLeft = x; e.scrollTop = y; } }
     if (this.lastView === u.view) this.main.scrollTop = top; this.lastView = u.view;
     if (focus) { const e = this.shadowRoot.getElementById(focus[0]); if (e) { e.focus({ preventScroll: true }); try { e.setSelectionRange(focus[1], focus[1]); } catch { /* ikke et tekstfelt */ } } }
-    if (this.sheet && !["item", "add", "found", "import", "paste", "settings", "savemix", "guide", "party", "person"].includes(this.sheet.type)) this.drawSheet();
+    if (this.sheet && !["item", "add", "found", "import", "paste", "settings", "savemix", "guide", "party", "person", "keeper"].includes(this.sheet.type)) this.drawSheet();
   }
   decorate() { const { key } = this.season(); if (this.dressed === key) return; this.dressed = key; this.$(".decor").innerHTML = falling(key, innerWidth < 600 ? 9 : 16); this.$(".garland").style.backgroundImage = garland(key) || "none"; }
   shelfItems(groups, all = false) { return this.items.filter((i) => groups.includes(this.cat.kinds[i.kind].g) && (all || i.left > 0)).sort((a, b) => this.order(a) - this.order(b) || a.name.localeCompare(b.name, this.t.lang)); }
@@ -161,7 +164,7 @@ class BarMatePanel extends Base {
       const picks = pair?.drinks || old?.drinks.slice(0, 2) || tip;
       more = ready.length ? `${picks.length ? `<div class="picks">${picks.map((r) => this.mini(r)).join("")}</div>` : ""}<div class="acts"><button class="btn" data-a="tab" data-v="ready">${t("see")}</button><span class="hint">${t("pick_hint")}</span></div>` : `<div class="acts"><button class="btn" data-a="add" data-v="bottles">${t("add_bottle")}</button><button class="btn ghost" data-a="paste">${t("paste")}</button></div>`;
     }
-    return `<div class="shelves">${SHELVES.map(([k, g]) => this.shelf(k, g, (i) => `data-a="pick" data-v="${esc(i.id)}"`, u.sel)).join("")}</div><aside class="host"><div class="bubble">${this.s.bar.settings.keeper ? `<small class="who">${t("says", { x: esc(this.s.bar.settings.keeper) })}</small>` : ""}<p>${say}</p>${more}</div>${this.man(mood)}</aside>`;
+    return `<div class="shelves">${SHELVES.map(([k, g]) => this.shelf(k, g, (i) => `data-a="pick" data-v="${esc(i.id)}"`, u.sel)).join("")}</div><aside class="host"><div class="bubble">${this.s.bar.settings.keeper ? `<small class="who">${t("says", { x: esc(this.s.bar.settings.keeper) })}</small>` : ""}<p>${say}</p>${more}</div><span class="me" data-a="keeper" title="${t("k_pick")}">${this.man(mood)}</span></aside>`;
   }
   first() { return L.drinkFirst(this.cat, this.s.bar.items, this.ready(), L.today()); }
   buyTips() { if (this._tipsFor !== this.s) { this._tipsFor = this.s; this._tips = L.buyNext(this.cat, this.items, this.recipes); } return this._tips; }
@@ -285,6 +288,8 @@ class BarMatePanel extends Base {
     if (!on) return this.unlock(); this.lock(); try { this.audio ||= new AudioContext(); this.audio.resume?.(); } catch { /* uden lyd */ }
     this.boardClock = setInterval(() => { if (this.u.view === "board" && !this.sheet) this.render(); }, 30000);
   }
+  // Browseren slipper skærmen, når siden har været skjult, og Home Assistant kan tage panelet ud og sætte det ind igen
+  awake() { if (this.u.view === "board") this.boardMode(true); else if (this.sheet?.type === "guide") this.lock(); }
   chime() { const a = this.audio; if (!a || a.state !== "running") return; [660, 880].forEach((f, i) => { const o = a.createOscillator(), g = a.createGain(), at = a.currentTime + i * 0.16; o.frequency.value = f; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.25, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.5); o.connect(g).connect(a.destination); o.start(at); o.stop(at + 0.55); }); }
   board() {
     const { t } = this, list = L.tickets(this.s.bar.wishes), wait = (w) => { const m = Math.floor((Date.now() - Date.parse(w.at)) / 6e4); return Number.isFinite(m) ? Math.max(0, m) : 0; };
@@ -416,13 +421,22 @@ class BarMatePanel extends Base {
   s_paste(s) { const { t } = this; return `<h2>${t("paste")}</h2><p class="hint">${t("paste_hint")}</p><form data-a="pastego" class="form"><textarea id="pt" name="text" rows="9" placeholder="${esc(t("paste_ex"))}" aria-label="${t("paste")}">${esc(s.text || "")}</textarea><p id="pw" class="hint"></p><button class="btn big" id="pb" disabled>${t("paste_go", { n: 0 })}</button></form>`; }
   s_settings(s) {
     const { t } = this, S = this.s.bar.settings, K = this.s.links, admin = this.backend.admin, dis = admin ? "" : "disabled", opt = (list, sel) => `<option value="">${t("no_choice")}</option>${sel && !list.some((e) => e.id === sel) ? `<option value="${esc(sel)}" selected>${esc(sel)} (${t("unavailable")})</option>` : ""}${list.map((e) => `<option value="${esc(e.id)}" ${e.id === sel ? "selected" : ""}>${esc(e.name)}</option>`).join("")}`;
-    return `<h2>${t("settings")}</h2>${admin ? "" : `<p class="hint">${t("admin_only")}</p>`}<form data-a="setsave" class="form"><div class="fields"><label>${t("bar_name")}<input id="sn" name="name" maxlength="24" value="${esc(S.name)}" ${dis}></label><label>${t("keeper")}<input id="sk" name="keeper" maxlength="14" value="${esc(S.keeper || "")}" placeholder="${t("keeper_ex")}" autocomplete="off" ${dis}></label><label>${t("language")}<select id="sl" name="language" ${dis}>${[["auto", t("auto")], ["da", "Dansk"], ["en", "English"]].map(([k, n]) => `<option value="${k}" ${S.language === k ? "selected" : ""}>${n}</option>`).join("")}</select></label><label>${t("low_at")}<select id="so" name="low" ${dis}>${[...new Set([10, 25, 33, 50, S.low])].sort((a, b) => a - b).map((n) => `<option value="${n}" ${S.low === n ? "selected" : ""}>${n} %</option>`).join("")}</select></label><label>${t("todo")}<select id="st" name="todo" ${dis}>${opt(K.todo, S.todo)}</select></label><label>${t("scene")}<select id="ss" name="scene" ${dis}>${opt(K.scene, S.scene)}</select></label><label>${t("season")}<select id="sz" name="season" ${dis}>${["auto", "off", ...SEASONS, ...DAYS].map((k) => `<option value="${k}" ${(S.season || "auto") === k ? "selected" : ""}>${t(`sea_${k}`)}</option>`).join("")}</select></label><label>${t("ai")}<select id="sa" name="ai" ${dis}>${opt(K.ai, S.ai)}</select></label><label class="wide">${t("days")}<textarea id="sd" name="days" rows="3" placeholder="${esc(t("days_ex"))}" ${dis}>${esc((S.days || []).map((d) => `${d.day.slice(3)}-${d.day.slice(0, 2)} ${d.name}`.trim()).join("\n"))}</textarea><small class="hint">${t("days_hint")}</small></label>${K.phones ? `<fieldset class="wide phones"><legend>${t("phones")}</legend>${[...K.phones, ...(S.phones || []).filter((p) => !K.phones.some((x) => x.id === p)).map((id) => ({ id, name: `${id} (${t("unavailable")})` }))].map((p) => `<label class="check"><input type="checkbox" name="phones" value="${esc(p.id)}" ${S.phones?.includes(p.id) ? "checked" : ""} ${dis}> ${esc(p.name)}</label>`).join("") || `<p class="hint">${t("phones_none")}</p>`}</fieldset>` : ""}<label class="check wide"><input type="checkbox" name="menumate" ${S.menumate ? "checked" : ""} ${dis}> ${t("mm_on")}</label>${K.menumate ? `<label class="check wide"><input type="checkbox" name="pair" ${S.pair ? "checked" : ""} ${dis}><span>${t("pair_on")}<small class="hint">${t("pair_hint")}</small></span></label>` : `<p class="hint wide">${t("mm_off")}</p>`}<label class="check wide"><input type="checkbox" name="voice" ${S.voice !== false ? "checked" : ""} ${dis}><span>${t("voice_on")}<small class="hint">${t("voice_hint")}</small></span></label>${S.exclude.length ? `<label class="check wide"><input type="checkbox" name="unhide" ${dis}> ${t("hidden", { n: S.exclude.length })}</label>` : ""}</div><button class="btn big" ${dis}>${t("save")}</button></form>
+    return `<h2>${t("settings")}</h2>${admin ? `<div class="acts"><button class="btn alt" data-a="keeper">${t("k_pick")}</button></div>` : `<p class="hint">${t("admin_only")}</p>`}<form data-a="setsave" class="form"><div class="fields"><label>${t("bar_name")}<input id="sn" name="name" maxlength="24" value="${esc(S.name)}" ${dis}></label><label>${t("keeper")}<input id="sk" name="keeper" maxlength="14" value="${esc(S.keeper || "")}" placeholder="${t("keeper_ex")}" autocomplete="off" ${dis}></label><label>${t("language")}<select id="sl" name="language" ${dis}>${[["auto", t("auto")], ["da", "Dansk"], ["en", "English"]].map(([k, n]) => `<option value="${k}" ${S.language === k ? "selected" : ""}>${n}</option>`).join("")}</select></label><label>${t("low_at")}<select id="so" name="low" ${dis}>${[...new Set([10, 25, 33, 50, S.low])].sort((a, b) => a - b).map((n) => `<option value="${n}" ${S.low === n ? "selected" : ""}>${n} %</option>`).join("")}</select></label><label>${t("todo")}<select id="st" name="todo" ${dis}>${opt(K.todo, S.todo)}</select></label><label>${t("scene")}<select id="ss" name="scene" ${dis}>${opt(K.scene, S.scene)}</select></label><label>${t("season")}<select id="sz" name="season" ${dis}>${["auto", "off", ...SEASONS, ...DAYS].map((k) => `<option value="${k}" ${(S.season || "auto") === k ? "selected" : ""}>${t(`sea_${k}`)}</option>`).join("")}</select></label><label>${t("ai")}<select id="sa" name="ai" ${dis}>${opt(K.ai, S.ai)}</select></label><label class="wide">${t("days")}<textarea id="sd" name="days" rows="3" placeholder="${esc(t("days_ex"))}" ${dis}>${esc((S.days || []).map((d) => `${d.day.slice(3)}-${d.day.slice(0, 2)} ${d.name}`.trim()).join("\n"))}</textarea><small class="hint">${t("days_hint")}</small></label>${K.phones ? `<fieldset class="wide phones"><legend>${t("phones")}</legend>${[...K.phones, ...(S.phones || []).filter((p) => !K.phones.some((x) => x.id === p)).map((id) => ({ id, name: `${id} (${t("unavailable")})` }))].map((p) => `<label class="check"><input type="checkbox" name="phones" value="${esc(p.id)}" ${S.phones?.includes(p.id) ? "checked" : ""} ${dis}> ${esc(p.name)}</label>`).join("") || `<p class="hint">${t("phones_none")}</p>`}</fieldset>` : ""}<label class="check wide"><input type="checkbox" name="menumate" ${S.menumate ? "checked" : ""} ${dis}> ${t("mm_on")}</label>${K.menumate ? `<label class="check wide"><input type="checkbox" name="pair" ${S.pair ? "checked" : ""} ${dis}><span>${t("pair_on")}<small class="hint">${t("pair_hint")}</small></span></label>` : `<p class="hint wide">${t("mm_off")}</p>`}<label class="check wide"><input type="checkbox" name="voice" ${S.voice !== false ? "checked" : ""} ${dis}><span>${t("voice_on")}<small class="hint">${t("voice_hint")}</small></span></label>${S.exclude.length ? `<label class="check wide"><input type="checkbox" name="unhide" ${dis}> ${t("hidden", { n: S.exclude.length })}</label>` : ""}</div><button class="btn big" ${dis}>${t("save")}</button></form>
       <h3>${t("backup")}</h3><p class="hint">${t("backup_what")}</p><div class="form"><div class="acts">${this.backend.saveFile ? `<button class="btn" data-a="savefile">${t("backup_save")}</button>` : ""}${admin ? `<label class="btn ghost">${t("backup_open")}<input type="file" accept=".json,application/json,text/plain" data-c="backup" class="file"></label>` : ""}</div><details><summary>${t("backup_text")}</summary><div class="form"><textarea id="bk" rows="3" placeholder="${t("backup_hint")}" aria-label="${t("backup")}"></textarea><div class="acts"><button class="btn ghost" data-a="copy">${t("backup_copy")}</button><button class="btn ghost" data-a="load" ${dis}>${t("backup_load")}</button></div></div></details><div class="acts"><button class="btn ghost" data-a="wipe" ${dis}>${t(s.sure === "wipe" ? "clear_sure" : "clear")}</button></div></div>`;
   }
 
+  // ---- vælg bartender ----
+  // De færdige øverst, og derunder kan hver ting skiftes
+  s_keeper(s) {
+    const { t } = this, looks = this.cat.looks, same = (k) => Object.keys(looks).every((x) => k[x] === s.look[x]);
+    const pick = (key) => `<fieldset><legend>${t(`k_${key}`)}</legend><div class="chips wrap">${(key === "skin" ? [...looks[key]].sort() : looks[key]).map((v) => { const c = A.SWATCH[key]?.[v], n = key === "skin" ? t("k_tone", { n: v }) : t(c ? `c_${v}` : `k_${key}_${v}`); return `<button type="button" class="${c ? "swatch" : "chip"}" data-a="lookset" data-v="${key}:${v}" aria-pressed="${s.look[key] === v}"${c ? ` style="background:${c}" aria-label="${n}" title="${n}"` : ""}>${c ? (s.look[key] === v ? icon("check") : "") : n}</button>`; }).join("")}</div></fieldset>`;
+    const shown = Object.keys(looks).filter((k) => (k !== "top" || ["cap", "scarf"].includes(s.look.hair) || s.look.extra === "bowtie") && (k !== "hairc" || !["bald", "cap", "scarf"].includes(s.look.hair) || s.look.beard !== "none"));
+    return `<h2>${t("k_pick")}</h2><div class="kpick"><div class="kbig">${A.keeper("idle", s.name, {}, s.look)}</div><div class="kgrid">${A.KEEPERS.map((k, i) => `<button data-a="lookpick" data-v="${i}" aria-pressed="${same(k)}" aria-label="${t("k_nr", { n: i + 1 })}">${A.keeper("idle", "", {}, k)}</button>`).join("")}</div></div>
+      <form data-a="keepersave" class="form looks"><label>${t("keeper")}<input id="kn" name="keeper" maxlength="14" value="${esc(s.name)}" placeholder="${t("keeper_ex")}" autocomplete="off"></label>${shown.map(pick).join("")}<p class="hint">${t("k_hats")}</p><div class="acts end"><button class="btn big">${t("save")}</button><button type="button" class="btn ghost" data-a="lookrandom">${t("k_random")}</button></div></form>`;
+  }
   s_import(s) {
     const { t } = this, b = s.file.bar, n = (x) => (Array.isArray(x) ? x.length : 0), pics = Object.keys(s.file.photos).length, day = s.file.saved && new Date(s.file.saved);
-    const parts = [t("b_items", { n: n(b.items) }), n(b.recipes) && t("b_recipes", { n: n(b.recipes) }), n(b.wishes) && t("b_wishes", { n: n(b.wishes) }), pics && t("b_photos", { n: pics })].filter(Boolean);
+    const parts = [t("b_items", { n: n(b.items) }), n(b.recipes) && t("b_recipes", { n: n(b.recipes) }), n(b.wishes) && t("b_wishes", { n: n(b.wishes) }), n(b.people) && t("b_people", { n: n(b.people) }), pics && t("b_photos", { n: pics })].filter(Boolean);
     return `<h2>${t("import")}</h2><p>${esc(this.and(parts))}${day && !Number.isNaN(+day) ? ` · ${esc(day.toLocaleDateString(t.lang === "da" ? "da-DK" : "en-GB", { day: "numeric", month: "long", year: "numeric" }))}` : ""}</p><div class="picks shelfpeek">${b.items.filter((i) => this.cat.kinds[i?.kind]).slice(0, 14).map((i) => A.thing(this.cat.kinds[i.kind], i)).join("")}</div>
       <div class="acts end">${s.busy ? `<p>${t("importing")}</p>` : `<button class="btn big" data-a="importadd">${t("import_add")}</button><button class="btn ghost" data-a="importall">${t(s.sure ? "backup_sure" : "import_all")}</button>`}</div><p class="hint">${t("import_hint")}</p>`;
   }
@@ -443,7 +457,7 @@ class BarMatePanel extends Base {
   toast(text, undo, time) { const e = this.$(".toast"); e.innerHTML = `<span>${esc(text)}</span>${undo ? `<button data-a="undo" data-v="${esc(undo)}">${icon("undo")} ${this.t("undo")}</button>` : ""}`; e.classList.add("on"); clearTimeout(this.tt); this.tt = setTimeout(() => e.classList.remove("on"), time || (undo ? 8000 : 3200)); }
   fail(e) { const k = `e_${{ admin: "admin", unauthorized: "admin" }[e?.code] || e?.message || "other"}`; this.toast(this.t(this.t.has(k) ? k : "e_other")); }
   async send(action, data) { try { return (await this.backend.do(action, data)) || {}; } catch (e) { this.fail(e); return null; } }
-  click(e) { const b = e.target.closest?.("[data-a]"), hold = e.target.closest?.("[data-hold]"); if (hold && !b) return this.tap(hold, e); if (e.target.classList?.contains("over")) return FORMS.includes(this.sheet?.type) ? null : this.closeSheet(); if (!b || b.tagName === "FORM" || b.disabled) return; this.act(b.dataset.a, b.dataset.v, b); }
+  click(e) { if (this.audio?.state === "suspended") this.audio.resume().catch(() => {}); const b = e.target.closest?.("[data-a]"), hold = e.target.closest?.("[data-hold]"); if (hold && !b) return this.tap(hold, e); if (e.target.classList?.contains("over")) return FORMS.includes(this.sheet?.type) ? null : this.closeSheet(); if (!b || b.tagName === "FORM" || b.disabled) return; this.act(b.dataset.a, b.dataset.v, b); }
   tap(b, e) {
     if (this.skip) { this.skip = false; return; } const kind = b.dataset.hold;
     if (kind === "!shake") { if (e.detail === 0 && this.mixTotal() >= 1) { this.u.fizz ||= this.u.mix.some((m) => this.cat.kinds[m[0]].fizz); this.u.shake = 4; this.render(); } return; } // tastaturet
@@ -476,7 +490,7 @@ class BarMatePanel extends Base {
       case "nextstep": clearInterval(this.clock); s.left = null; s.at++; return this.drawSheet(true);
       case "prev": clearInterval(this.clock); s.left = null; s.at = Math.max(0, s.at - 1); return this.drawSheet(true);
       case "timer": return this.startClock(s);
-      case "star": s.stars = +v; return this.drawSheet();
+      case "star": s.stars = +v; s.rated = true; return this.drawSheet();
       case "finish": return this.finish(s);
       case "undo": this.$(".toast").classList.remove("on"); if (await this.send("undo", v ? { id: v } : {})) this.toast(t("undone")); return;
       case "want": { const r = this.recipe(s.id); if (this.s.bar.wishes.some((w) => w.recipe === r.id)) return this.toast(t("wanted")); if (await this.send("wish", { wish: { text: r.name.slice(0, 140), who: "", recipe: r.id } })) this.toast(t("wanted")); return; }
@@ -519,7 +533,7 @@ class BarMatePanel extends Base {
       case "persondel": if (!s.sure) { this.readPerson(s); s.sure = true; return this.drawSheet(); } if (await this.send("remove", { what: "people", id: s.id })) { this.closeSheet(); this.toast(t("deleted")); } return;
       case "pstar": { const [id, n] = v.split(":"), p = this.s.bar.people.find((x) => x.id === s.id); this.readPerson(s); if (await this.send("had", { id: s.id, recipe: id, stars: p?.had[id]?.stars === +n ? 0 : +n })) this.drawSheet(); return; }
       case "who": { s.who ||= []; s.who = s.who.includes(v) ? s.who.filter((x) => x !== v) : [...s.who, v]; return this.drawSheet(); }
-      case "offers": { const kinds = v.split(","); u.offers = { ...u.offers, ...Object.fromEntries(kinds.map((k) => [k, null])) }; const show = () => (this.sheet?.type === "party" ? this.drawSheet() : this.render()); show(); const r = await this.send("offers", { kinds }); u.offers = { ...u.offers, ...Object.fromEntries(kinds.map((k) => [k, r ? r.offers[k] || [] : undefined])) }; return show(); }
+      case "offers": { const kinds = v.split(","); u.offersDay = L.today(); u.offers = { ...u.offers, ...Object.fromEntries(kinds.map((k) => [k, null])) }; const show = () => (this.sheet?.type === "party" ? this.drawSheet() : this.render()); show(); const r = await this.send("offers", { kinds }); u.offers = { ...u.offers, ...Object.fromEntries(kinds.map((k) => [k, r ? r.offers[k] || [] : undefined])) }; return show(); }
       case "year": return this.open({ type: "year", y: v || String(new Date().getFullYear()) });
       case "yearpick": s.y = v; return this.drawSheet();
       case "stocktab": u.stockTab = v; return this.render();
@@ -542,6 +556,11 @@ class BarMatePanel extends Base {
       case "importall": if (!s.sure) { s.sure = true; return this.drawSheet(); } return this.import(s, false);
       case "savefile": try { await this.backend.saveFile(); } catch (e) { this.fail(e); } return;
       case "sign": await this.send("refresh"); this.open({ type: "settings" }); return this.shadowRoot.getElementById("sn").select();
+      case "keeper": { if (!this.backend.admin) return this.toast(t("e_admin")); const S = this.s.bar.settings; return this.open({ type: "keeper", name: S.keeper || "", look: { ...A.KEEPERS[0], ...S.look } }); }
+      case "lookpick": s.look = { ...A.KEEPERS[+v] }; return this.drawSheet();
+      case "lookset": { const [k, x] = v.split(":"); s.look = { ...s.look, [k]: x }; return this.drawSheet(); }
+      case "lookrandom": s.look = Object.fromEntries(Object.entries(this.cat.looks).map(([k, list]) => [k, list[Math.floor(Math.random() * list.length)]])); if (s.look.hair === "scarf") s.look.beard = "none"; return this.drawSheet();
+      case "keepersave": if (await this.send("settings", { settings: { keeper: form.get("keeper").trim(), look: s.look } })) { this.closeSheet(); this.toast(t("saved")); } return;
       case "wipe": if (s.sure !== "wipe") { s.sure = "wipe"; el.textContent = t("clear_sure"); return; } if (await this.send("clear")) this.closeSheet(); return;
     }
   }
@@ -558,7 +577,7 @@ class BarMatePanel extends Base {
     try {
       const photo = s.photo ? await this.backend.savePhoto(s.photo) : old.photo; if (s.photo) this.pics[photo] = s.photo;
       if (s.stars || photo) await this.backend.do("rate", { recipe: s.id, rating: { ...old, stars: s.stars, ...(photo ? { photo } : {}) } });
-      const r = await this.backend.do("make", { recipe: s.id, servings: s.n, used: take ? s.used : [], ...(s.who?.length ? { who: s.who, stars: s.stars } : {}) });
+      const r = await this.backend.do("make", { recipe: s.id, servings: s.n, used: take ? s.used : [], ...(s.who?.length ? { who: s.who, ...(s.rated ? { stars: s.stars } : {}) } : {}) });
       this.u.sel = []; this.closeSheet(); this.toast(t(r?.kitchen_failed ? "mm_failed" : take ? "made" : "made_plain"), take && !s.used.some((x) => x.id.startsWith("mm-")) ? r.log : null);
     } catch (e) { this.fail(e); }
   }
@@ -590,6 +609,7 @@ class BarMatePanel extends Base {
   input(e) {
     const el = e.target, { u, t } = this;
     if (el.id === "q") { u.q = el.value; return e.isComposing ? undefined : this.render(); }
+    if (el.id === "kn") { this.sheet.name = el.value; this.$(".kbig").innerHTML = A.keeper("idle", el.value, {}, this.sheet.look); }
     if (el.id === "ww") u.wishWho = el.value; if (el.id === "wt") u.wishText = el.value;
     if (el.id === "il") { this.sheet.lvl = el.value / 100; this.shadowRoot.getElementById("lvo").textContent = `${el.value} %`; const p = this.$(".item .pic"); if (p && !p.querySelector("img")) p.innerHTML = A.thing(this.cat.kinds[this.sheet.item.kind], { ...this.sheet.item, left: this.sheet.lvl * this.sheet.item.size }); }
     if (el.id === "pt") { const list = this.pasted(el.value), odd = list.filter((i) => i.kind === "other").map((i) => i.name), b = this.shadowRoot.getElementById("pb"); this.sheet.text = el.value; b.disabled = !list.length; b.textContent = t("paste_go", { n: list.length }); this.shadowRoot.getElementById("pw").textContent = odd.length ? t("paste_unsure", { x: odd.slice(0, 6).join(", ") }) : ""; }

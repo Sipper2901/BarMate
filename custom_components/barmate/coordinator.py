@@ -249,7 +249,13 @@ class BarMate:
             used = plan["used"]
         kitchen = {i["id"]: i for i in self.extra}
         other = self.bar.made(recipe, servings, used, dt_util.now().isoformat(timespec="seconds"))
-        log = self.bar.data["log"][-1]["id"]
+        row = self.bar.data["log"][-1]
+        log = row["id"]
+
+        def counts() -> dict[str, int]:
+            return {p["id"]: p["had"].get(recipe, {}).get("n", 0) for p in self.bar.data["people"]}
+
+        before = counts()
         # Et navn, der både er valgt her og står på en bestilling, tæller kun med én gang
         asked = {norm(w["who"]) for w in self.bar.orders() if w.get("recipe") == recipe}
         ready = self.bar.served(recipe, servings) if orders is None else self.bar.serve(orders)
@@ -258,6 +264,9 @@ class BarMate:
             if person["id"] in (people or []):
                 counted = norm(person["name"]) in asked - left
                 self.bar.had(person["id"], recipe, 0 if counted else 1, stars or None)
+        # Husk, hvem der fik den, så det også kan fortrydes
+        if who := {key: n - before[key] for key, n in counts().items() if n > before[key]}:
+            row["who"] = who
         self._ready_for_guests(ready)
         await self.changed()
         failed = False

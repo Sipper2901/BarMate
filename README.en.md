@@ -23,7 +23,9 @@
 
 🫗 **Step by step.** Amounts in cl, a shake timer and scaling for more glasses. Afterwards what you used comes out of stock, and you can undo it.
 
-🧔 **Mix your own.** Hold a bottle to pour, shake, and serve. The bartender tells you what is missing before you use the good bottles. You can name him yourself.
+🧔 **Mix your own.** Hold a bottle to pour, shake, and serve. The bartender tells you what is missing before you use the good bottles.
+
+🧑‍🎤 **Choose your bartender.** Tap the bartender and pick one of twelve, or make your own with hair, beard, skin tone, glasses and apron. Add a name if you like.
 
 🎡 **Wheel of fortune.** Let the wheel pick from what you can make, your favourites, the wishes or alcohol-free drinks.
 
@@ -58,6 +60,8 @@
 <table><tr><td width="50%"><img src="docs/img/drinks-en.webp" width="100%" alt="Drinks you can make now"></td><td width="50%"><img src="docs/img/trin-en.webp" width="100%" alt="Step by step"></td></tr><tr><td><img src="docs/img/bland-en.webp" width="100%" alt="Mix your own"></td><td><img src="docs/img/hjul-en.webp" width="100%" alt="The wheel"></td></tr></table>
 
 <img src="docs/img/pynt.webp" width="100%" alt="The bar decorated for Christmas, New Year, Easter and Halloween">
+
+<img src="docs/img/bartendere.webp" width="100%" alt="Twelve bartenders to choose from">
 
 ## With MenuMate and RoomMate
 

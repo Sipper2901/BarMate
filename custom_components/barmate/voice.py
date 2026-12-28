@@ -72,13 +72,13 @@ SAY = {
         "Nothing in the bar goes with {d}.",
     ),
     "first": (
-        "{x} har stået åben længst. Den blev åbnet for {n} dage siden.",
-        "{x} has been open the longest. It was opened {n} days ago.",
+        "Drik {x} først. Den blev åbnet for {n} dage siden.",
+        "Drink {x} first. It was opened {n} days ago.",
     ),
     "first_today": ("{x} blev åbnet i dag.", "{x} was opened today."),
     "first_1": (
-        "{x} har stået åben længst. Den blev åbnet i går.",
-        "{x} has been open the longest. It was opened yesterday.",
+        "Drik {x} først. Den blev åbnet i går.",
+        "Drink {x} first. It was opened yesterday.",
     ),
     "first_none": (
         "Jeg ved ikke af nogen åbne flasker, der haster.",
