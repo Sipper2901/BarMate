@@ -25,8 +25,8 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
-from . import barcode, scan
-from .bar import ALCOHOL, KEY, BarError, load_catalog, new_id
+from . import barcode, library, scan
+from .bar import ALCOHOL, KEY, BarError, clean_code, load_catalog, new_id
 from .const import DOMAIN, PANEL_URL, SIGNAL, STATIC_URL
 from .coordinator import BarMate, BarMateEntry
 from .guest import GuestMenu, GuestPage
@@ -185,7 +185,20 @@ async def _make(mate: BarMate, data: dict[str, Any]) -> Any:
 
 
 async def _barcode(mate: BarMate, data: dict[str, Any]) -> Any:
+    if own := mate.bar.by_code(clean_code(data["code"])):
+        return {"item": own}
     return {"item": await barcode.lookup(mate.hass, mate.catalog, data["code"])}
+
+
+async def _find(mate: BarMate, data: dict[str, Any]) -> Any:
+    """Forslag fra den indbyggede database, mens man skriver et navn."""
+    text = str(data["text"])[:80]
+    return {"items": await mate.hass.async_add_executor_job(library.search, mate.catalog, text)}
+
+
+async def _shelves(mate: BarMate, data: dict[str, Any]) -> None:
+    mate.bar.save_shelves(data["shelves"])
+    await mate.changed()
 
 
 async def _undo(mate: BarMate, data: dict[str, Any]) -> None:
@@ -253,6 +266,8 @@ ACTIONS: dict[str, Action] = {
     "had": _had,
     "offers": _offers,
     "barcode": _barcode,
+    "find": _find,
+    "shelves": _shelves,
     "undo": _undo,
     "shop": _shop,
     "open": _open,
@@ -331,7 +346,13 @@ async def ws_photo(
     connection.send_result(msg["id"], {"photos": wanted})
 
 
-@websocket_api.websocket_command({vol.Required("type"): "barmate/scan", vol.Required("image"): str})
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "barmate/scan",
+        vol.Required("images"): [str],
+        vol.Optional("one", default=False): bool,
+    }
+)
 @websocket_api.async_response
 async def ws_scan(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
@@ -341,10 +362,24 @@ async def ws_scan(
         connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "BarMate is not set up")
         return
     try:
-        items = await scan.read(hass, mate.catalog, mate.settings["ai"], msg["image"])
+        items = await scan.read(
+            hass,
+            mate.catalog,
+            mate.settings["ai"],
+            msg["images"],
+            one=msg["one"],
+            language=mate.language(),
+        )
     except scan.ScanError as err:
         connection.send_error(msg["id"], "scan", str(err))
         return
+    # En flaske, nogen her i huset har gemt med koden, er altid rigtig
+    items = [
+        {**item, **own, "left": item["left"]}
+        if (own := mate.bar.by_code(item.get("code", ""))) and own["size"] == item["size"]
+        else item
+        for item in items
+    ]
     connection.send_result(msg["id"], {"items": items})
 
 

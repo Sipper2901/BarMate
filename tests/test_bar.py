@@ -167,6 +167,7 @@ def test_menumate_stock():
         ("orange_juice", 100),
         ("cream", 50),
         ("sugar", 1),
+        ("red_wine", 75),
         ("cola", 150),
     ]
     assert menumate_change(found[0], 0.67) == {"name": "limefrugt", "unit": "stk", "change": -1}

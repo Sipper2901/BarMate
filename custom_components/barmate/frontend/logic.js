@@ -9,11 +9,12 @@ export const required = (ing) => !NOT_REQUIRED.includes(ing[2]) && ing[0] !== "w
 export function guess(cat, name) {
   const text = norm(name);
   let best = null, size = 0;
-  for (const [key, kind] of Object.entries(cat.kinds)) for (const word of kind.syn) {
-    const weight = word.length + (["spirit", "liqueur", "wine"].includes(kind.g) ? 100 : 0); if (weight <= size) continue;
+  // "win" slår alt, "maybe" er mærker, der laver flere slags, og "*sirup" må stå sidst i et ord. Som i bar.py
+  for (const [key, kind] of Object.entries(cat.kinds)) for (const [full, more] of [...kind.syn.map((w) => [w, ["spirit", "liqueur", "wine"].includes(kind.g) ? 100 : kind.g === "fresh" ? 0 : 50]), ...(kind.win || []).map((w) => [w, 200]), ...(kind.maybe || []).map((w) => [w, 25])]) {
+    const word = full.replace(/^\*/, ""), weight = word.length + more; if (weight <= size) continue;
     for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1)) {
       const before = at ? text[at - 1] : " ", after = text[at + word.length] || " ";
-      if (LETTER.test(before) || (word.length < 5 && LETTER.test(after))) continue;
+      if ((word === full && LETTER.test(before)) || (word.length < 5 && LETTER.test(after))) continue;
       best = key; size = weight; break;
     }
   }
