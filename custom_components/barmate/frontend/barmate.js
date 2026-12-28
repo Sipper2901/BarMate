@@ -17,7 +17,9 @@ class HaBackend {
   ws(m) { return this.el.hass.connection.sendMessagePromise(m); }
   do(action, data = {}) { return this.ws({ type: "barmate/do", action, data }); }
   photos(get) { return this.ws({ type: "barmate/photo", get }).then((r) => r.photos); }
-  savePhoto(save) { return this.ws({ type: "barmate/photo", save }).then((r) => r.photo); }
+  savePhoto(save, key) { return this.ws({ type: "barmate/photo", save, ...(key ? { key } : {}) }).then((r) => r.photo); }
+  // Et underskrevet link virker både i browseren og i Home Assistants egen app
+  async saveFile() { const { path } = await this.ws({ type: "auth/sign_path", path: "/api/barmate/backup" }), a = document.createElement("a"); a.href = this.el.hass.hassUrl ? this.el.hass.hassUrl(path) : path; a.download = ""; document.body.append(a); a.click(); a.remove(); }
   scan(image) { return this.ws({ type: "barmate/scan", image }).then((r) => r.items); }
   prices() { return this.ws({ type: "barmate/prices" }).then((r) => r.found); }
   subscribe(cb) { return this.el.hass.connection.subscribeMessage(cb, { type: "barmate/subscribe" }); }
@@ -101,13 +103,13 @@ class BarMatePanel extends Base {
     if (this.holding || this.spinning) { this.late = true; return; }
     const { t, u } = this, keep = [...this.shadowRoot.querySelectorAll("[data-keep]")].map((e) => [e.dataset.keep, e.scrollLeft, e.scrollTop]), active = this.shadowRoot.activeElement, focus = active?.id && this.main.contains(active) ? [active.id, active.selectionStart] : null, top = this.main.scrollTop;
     u.sel = u.sel.filter((id) => this.items.some((i) => i.id === id && i.left > 0));
-    this.$("header").innerHTML = `${this._hass ? `<button class="round menu" data-a="menu" aria-label="Menu">${icon("menu")}</button>` : ""}<div class="sign"><span>${esc(this.s.bar.settings.name)}</span></div><button class="lamp${this.s.open ? " on" : ""}" data-a="open" aria-pressed="${this.s.open}"><i></i><span>${t(this.s.open ? "is_open" : "is_closed")}</span></button><button class="round" data-a="settings" aria-label="${t("settings")}">${icon("gear")}</button>`;
+    this.$("header").innerHTML = `${this._hass ? `<button class="round menu" data-a="menu" aria-label="Menu">${icon("menu")}</button>` : ""}<button class="sign" data-a="sign" title="${t("bar_name")}"><span>${esc(this.s.bar.settings.name)}</span></button><button class="lamp${this.s.open ? " on" : ""}" data-a="open" aria-pressed="${this.s.open}"><i></i><span>${t(this.s.open ? "is_open" : "is_closed")}</span></button><button class="round" data-a="settings" aria-label="${t("settings")}">${icon("gear")}</button>`;
     this.$("nav").innerHTML = VIEWS.map((v) => `<button data-a="go" data-v="${v}" ${u.view === v ? 'aria-current="page"' : ""}>${icon(VIEW_ICON[v])}<span>${t(v)}</span>${v === "wishes" && this.s.bar.wishes.length ? `<b>${this.s.bar.wishes.length}</b>` : ""}</button>`).join("");
     this.main.className = `v-${u.view}`; this.main.innerHTML = this[u.view]();
     for (const [k, x, y] of keep) { const e = this.shadowRoot.querySelector(`main [data-keep="${k}"]`); if (e) { e.scrollLeft = x; e.scrollTop = y; } }
     if (this.lastView === u.view) this.main.scrollTop = top; this.lastView = u.view;
     if (focus) { const e = this.shadowRoot.getElementById(focus[0]); if (e) { e.focus({ preventScroll: true }); try { e.setSelectionRange(focus[1], focus[1]); } catch { /* ikke et tekstfelt */ } } }
-    if (this.sheet && !["item", "add", "found", "paste", "settings", "savemix", "guide"].includes(this.sheet.type)) this.drawSheet();
+    if (this.sheet && !["item", "add", "found", "import", "paste", "settings", "savemix", "guide"].includes(this.sheet.type)) this.drawSheet();
   }
   shelfItems(groups, all = false) { return this.items.filter((i) => groups.includes(this.cat.kinds[i.kind].g) && (all || i.left > 0)).sort((a, b) => this.order(a) - this.order(b) || a.name.localeCompare(b.name, this.t.lang)); }
   order(i) { return (this._ord ||= Object.fromEntries(Object.keys(this.cat.kinds).map((k, n) => [k, n])))[i.kind]; }
@@ -325,9 +327,28 @@ class BarMatePanel extends Base {
   s_settings(s) {
     const { t } = this, S = this.s.bar.settings, K = this.s.links, admin = this.backend.admin, dis = admin ? "" : "disabled", opt = (list, sel, none = "none") => `<option value="">${t("no_choice")}</option>${list.map((e) => `<option value="${esc(e.id)}" ${e.id === sel ? "selected" : ""}>${esc(e.name)}</option>`).join("")}`;
     return `<h2>${t("settings")}</h2>${admin ? "" : `<p class="hint">${t("admin_only")}</p>`}<form data-a="setsave" class="form"><div class="fields"><label>${t("bar_name")}<input id="sn" name="name" maxlength="24" value="${esc(S.name)}" ${dis}></label><label>${t("keeper")}<input id="sk" name="keeper" maxlength="14" value="${esc(S.keeper || "")}" placeholder="${t("keeper_ex")}" autocomplete="off" ${dis}></label><label>${t("language")}<select id="sl" name="language" ${dis}>${[["auto", t("auto")], ["da", "Dansk"], ["en", "English"]].map(([k, n]) => `<option value="${k}" ${S.language === k ? "selected" : ""}>${n}</option>`).join("")}</select></label><label>${t("low_at")}<select id="so" name="low" ${dis}>${[...new Set([10, 25, 33, 50, S.low])].sort((a, b) => a - b).map((n) => `<option value="${n}" ${S.low === n ? "selected" : ""}>${n} %</option>`).join("")}</select></label><label>${t("todo")}<select id="st" name="todo" ${dis}>${opt(K.todo, S.todo)}</select></label><label>${t("scene")}<select id="ss" name="scene" ${dis}>${opt(K.scene, S.scene)}</select></label><label>${t("ai")}<select id="sa" name="ai" ${dis}>${opt(K.ai, S.ai)}</select></label><label class="check wide"><input type="checkbox" name="menumate" ${S.menumate ? "checked" : ""} ${dis}> ${t("mm_on")}</label>${K.menumate ? `<label class="check wide"><input type="checkbox" name="pair" ${S.pair ? "checked" : ""} ${dis}><span>${t("pair_on")}<small class="hint">${t("pair_hint")}</small></span></label>` : `<p class="hint wide">${t("mm_off")}</p>`}${S.exclude.length ? `<label class="check wide"><input type="checkbox" name="unhide" ${dis}> ${t("hidden", { n: S.exclude.length })}</label>` : ""}</div><button class="btn big" ${dis}>${t("save")}</button></form>
-      <h3>${t("backup")}</h3><div class="form"><textarea id="bk" rows="3" placeholder="${t("backup_hint")}" aria-label="${t("backup")}"></textarea><div class="acts"><button class="btn ghost" data-a="copy">${t("backup_copy")}</button><button class="btn ghost" data-a="load" ${dis}>${t(s.sure === "load" ? "backup_sure" : "backup_load")}</button><button class="btn ghost" data-a="wipe" ${dis}>${t(s.sure === "wipe" ? "clear_sure" : "clear")}</button></div></div>`;
+      <h3>${t("backup")}</h3><p class="hint">${t("backup_what")}</p><div class="form"><div class="acts">${this.backend.saveFile ? `<button class="btn" data-a="savefile">${t("backup_save")}</button>` : ""}${admin ? `<label class="btn ghost">${t("backup_open")}<input type="file" accept=".json,application/json,text/plain" data-c="backup" class="file"></label>` : ""}</div><details><summary>${t("backup_text")}</summary><div class="form"><textarea id="bk" rows="3" placeholder="${t("backup_hint")}" aria-label="${t("backup")}"></textarea><div class="acts"><button class="btn ghost" data-a="copy">${t("backup_copy")}</button><button class="btn ghost" data-a="load" ${dis}>${t("backup_load")}</button></div></div></details><div class="acts"><button class="btn ghost" data-a="wipe" ${dis}>${t(s.sure === "wipe" ? "clear_sure" : "clear")}</button></div></div>`;
   }
 
+  s_import(s) {
+    const { t } = this, b = s.file.bar, n = (x) => (Array.isArray(x) ? x.length : 0), pics = Object.keys(s.file.photos).length, day = s.file.saved && new Date(s.file.saved);
+    const parts = [t("b_items", { n: n(b.items) }), n(b.recipes) && t("b_recipes", { n: n(b.recipes) }), n(b.wishes) && t("b_wishes", { n: n(b.wishes) }), pics && t("b_photos", { n: pics })].filter(Boolean);
+    return `<h2>${t("import")}</h2><p>${esc(this.and(parts))}${day && !Number.isNaN(+day) ? ` · ${esc(day.toLocaleDateString(t.lang === "da" ? "da-DK" : "en-GB", { day: "numeric", month: "long", year: "numeric" }))}` : ""}</p><div class="picks shelfpeek">${b.items.filter((i) => this.cat.kinds[i?.kind]).slice(0, 14).map((i) => A.thing(this.cat.kinds[i.kind], i)).join("")}</div>
+      <div class="acts end">${s.busy ? `<p>${t("importing")}</p>` : `<button class="btn big" data-a="importadd">${t("import_add")}</button><button class="btn ghost" data-a="importall">${t(s.sure ? "backup_sure" : "import_all")}</button>`}</div><p class="hint">${t("import_hint")}</p>`;
+  }
+  // Både en hel fil og den kopierede tekst kan læses
+  readBackup(text) {
+    let d; try { d = JSON.parse(text); } catch { return null; }
+    const bar = d?.bar ?? d; if (!Array.isArray(bar?.items) || !bar.items.every((i) => i && typeof i === "object")) return null;
+    return { bar, saved: d.saved, photos: d.photos && typeof d.photos === "object" ? d.photos : {} };
+  }
+  async import(s, add) {
+    if (s.busy) return; s.busy = true; this.drawSheet();
+    const ok = await this.send("restore", { bar: s.file.bar, add }); if (!ok) { s.busy = false; return this.drawSheet(); }
+    let lost = 0;
+    for (const [key, photo] of Object.entries(s.file.photos)) try { await this.backend.savePhoto(photo, key); this.asked.delete(key); } catch { lost++; }
+    await this.wantPhotos(); if (this.sheet === s) this.closeSheet(); this.toast(lost ? this.t("import_lost", { n: lost }) : this.t("imported", { n: ok.added }));
+  }
   // ---- handlinger ----
   toast(text, undo) { const e = this.$(".toast"); e.innerHTML = `<span>${esc(text)}</span>${undo ? `<button data-a="undo">${icon("undo")} ${this.t("undo")}</button>` : ""}`; e.classList.add("on"); clearTimeout(this.tt); this.tt = setTimeout(() => e.classList.remove("on"), undo ? 8000 : 3200); }
   fail(e) { const k = `e_${{ admin: "admin", unauthorized: "admin" }[e?.code] || e?.message || "other"}`; this.toast(this.t(this.t.has(k) ? k : "e_other")); }
@@ -393,8 +414,12 @@ class BarMatePanel extends Base {
       case "one": { const [k, d] = v.split(":"), i = this.s.bar.items.find((x) => x.kind === k && x.left > 0); if (i) { await this.send("items", { items: [{ ...i, left: Math.max(0, i.left + +d) }] }); this.drawSheet(); } return; }
       case "pastego": { const old = this.s.bar.items, list = this.pasted(form.get("text")).map((x) => { const i = old.find((o) => o.kind === x.kind && o.size === x.size && L.norm(o.name) === L.norm(x.name)); return i ? { ...i, ...x, id: i.id, left: L.round(i.left + x.left) } : x; }); if (!list.length) return; if (await this.send("items", { items: list })) { this.closeSheet(); this.toast(t("added", { n: list.length })); } return; }
       case "setsave": { const g = (k) => form.get(k); const settings = { name: g("name"), keeper: g("keeper"), language: g("language"), low: +g("low"), todo: g("todo"), scene: g("scene"), ai: g("ai"), menumate: !!g("menumate"), ...(this.s.links.menumate ? { pair: !!g("pair") } : {}), ...(g("unhide") ? { exclude: [] } : {}) }; if (await this.send("settings", { settings })) { this.closeSheet(); this.toast(t("saved")); } return; }
-      case "copy": { const text = JSON.stringify(this.s.bar), box = this.shadowRoot.getElementById("bk"); box.value = text; box.select(); try { await navigator.clipboard.writeText(text); this.toast(t("copied")); } catch { document.execCommand?.("copy"); } return; }
-      case "load": { const box = this.shadowRoot.getElementById("bk"); let bar; try { bar = JSON.parse(box.value); } catch { return this.toast(t("e_backup")); } if (s.sure !== "load") { s.sure = "load"; el.textContent = t("backup_sure"); return; } if (await this.send("restore", { bar })) { this.closeSheet(); this.toast(t("saved")); } return; }
+      case "copy": { const text = JSON.stringify({ barmate: 1, saved: new Date().toISOString(), bar: this.s.bar }), box = this.shadowRoot.getElementById("bk"); box.value = text; box.select(); try { await navigator.clipboard.writeText(text); this.toast(t("copied")); } catch { document.execCommand?.("copy"); } return; }
+      case "load": { const file = this.readBackup(this.shadowRoot.getElementById("bk").value); return file ? this.open({ type: "import", file }) : this.toast(t("e_backup")); }
+      case "importadd": return this.import(s, true);
+      case "importall": if (!s.sure) { s.sure = true; return this.drawSheet(); } return this.import(s, false);
+      case "savefile": try { await this.backend.saveFile(); } catch (e) { this.fail(e); } return;
+      case "sign": this.open({ type: "settings" }); return this.shadowRoot.getElementById("sn").select();
       case "wipe": if (s.sure !== "wipe") { s.sure = "wipe"; el.textContent = t("clear_sure"); return; } if (await this.send("clear")) this.closeSheet(); return;
     }
   }
@@ -443,6 +468,7 @@ class BarMatePanel extends Base {
   }
   async change(e) {
     const el = e.target, c = el.dataset?.c, { u } = this, s = this.sheet;
+    if (c === "backup") { if (!el.files[0]) return; const file = this.readBackup(await el.files[0].text().catch(() => "")); el.value = ""; return file ? this.open({ type: "import", file }) : this.toast(this.t("e_backup")); }
     if (c === "sort") { u.sort = el.value; this.render(); } else if (c === "base") { u.base = el.value; this.render(); } else if (c === "take") s.take = el.checked; else if (c === "found") { s.list[+el.dataset.n].on = el.checked; this.drawSheet(); }
     else if (c === "prefer") { s.prefer = { ...s.prefer, [el.dataset.k]: el.value }; this.drawSheet(); }
     else if (c === "kind") { const old = this.cat.kinds[s.item.kind]; this.readItem(s); const k = this.cat.kinds[el.value]; if (s.item.size === old.size || k.u !== old.u) s.item.size = k.size; if (k.u !== old.u) { s.count = 1; s.lvl = 1; s.item.left = 1; } delete s.item.abv; s.item.kind = el.value; this.drawSheet(); }

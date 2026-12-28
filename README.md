@@ -35,6 +35,8 @@
 
 🔒 **Må ikke røres.** Lås de fine flasker. De står på hylden, men bruges aldrig i en drink.
 
+💾 **Eksport og import.** Gem hele baren med fotos som en fil. Når du henter den igen, kan du tilføje kun det, du mangler, eller erstatte alt.
+
 🛒 **Køb næste gang.** Se, hvilken flaske der giver flest nye drinks.
 
 <table><tr><td width="50%"><img src="docs/img/drinks.webp" width="100%" alt="Drinks, der kan laves nu"></td><td width="50%"><img src="docs/img/trin.webp" width="100%" alt="Trin for trin"></td></tr><tr><td><img src="docs/img/bland.webp" width="100%" alt="Bland selv"></td><td><img src="docs/img/hjul.webp" width="100%" alt="Lykkehjulet"></td></tr></table>

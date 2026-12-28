@@ -35,6 +35,8 @@
 
 🔒 **Do not touch.** Lock the good bottles. They stay on the shelf but are never used in a drink.
 
+💾 **Export and import.** Save the whole bar with photos as a file. When you open it again, add only what you're missing or replace everything.
+
 🛒 **Buy next.** See which bottle unlocks the most new drinks.
 
 <table><tr><td width="50%"><img src="docs/img/drinks-en.webp" width="100%" alt="Drinks you can make now"></td><td width="50%"><img src="docs/img/trin-en.webp" width="100%" alt="Step by step"></td></tr><tr><td><img src="docs/img/bland-en.webp" width="100%" alt="Mix your own"></td><td><img src="docs/img/hjul-en.webp" width="100%" alt="The wheel"></td></tr></table>

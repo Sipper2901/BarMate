@@ -236,6 +236,16 @@ class BarMate:
                 scene.split(".")[0], "turn_on", {"entity_id": scene}, blocking=False
             )
 
+    def backup(self) -> dict[str, Any]:
+        """Hele baren med fotos, som den gemmes i en fil."""
+        used = self._used_photos()
+        return {
+            "barmate": 1,
+            "saved": dt_util.now().isoformat(timespec="seconds"),
+            "bar": self.bar.data,
+            "photos": {key: photo for key, photo in self.photos.items() if key in used},
+        }
+
     async def save_photo(self, key: str, image: str) -> None:
         if len(image) > MAX_PHOTO or not image.startswith("data:image/jpeg;base64,/9j/"):
             raise BarError("photo")
