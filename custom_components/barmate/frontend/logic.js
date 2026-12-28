@@ -284,6 +284,30 @@ export function suggest(cat, items, recipes, texts, max = 3, canOnly = true) {
   return recipes.map((r) => { const f = wants.map((w) => fit(cat, r, w)); return { r, s: Math.min(...f) * 2 + f.reduce((a, b) => a + b, 0), bad: Math.min(...f) <= -8, p: plan(cat, items, r) }; })
     .filter((x) => !x.bad && (!canOnly || x.p.ok)).sort((a, b) => (b.p.ok - a.p.ok) * 4 + b.s - a.s || a.p.missing.length - b.p.missing.length || (a.r.id < b.r.id ? -1 : 1)).slice(0, max);
 }
+// En gæsts smag: det, der er skrevet, og det, stjernerne siger. Drinks med en eller to stjerner foreslås aldrig igen.
+export function tasteOf(recipes, person) {
+  const good = {}; for (const r of recipes) if (person.had?.[r.id]?.stars >= 4) for (const g of r.tags) good[g] = (good[g] || 0) + 1;
+  return Object.entries(good).filter(([g]) => !["zero", "shot", "party"].includes(g)).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 3).map((x) => x[0]);
+}
+export function forPerson(cat, items, recipes, person, max = 3) {
+  const want = understand(cat, person.likes || ""), tags = tasteOf(recipes, person), had = person.had || {}; if (!person.likes && !Object.keys(had).length) return [];
+  return recipes.map((r) => { const f = fit(cat, r, want), h = had[r.id], stars = h?.stars || 0; return { r, bad: f <= -8 || (stars > 0 && stars < 3), s: f + tags.filter((g) => r.tags.includes(g)).length * 1.5 + (stars > 3 ? (stars - 3) * 2 : 0) - (h && !stars ? 0.5 : 0) }; })
+    .filter((x) => !x.bad && x.s > 0).sort((a, b) => b.s - a.s || (a.r.id < b.r.id ? -1 : 1)).filter((x) => plan(cat, items, x.r).ok).slice(0, max).map((x) => x.r);
+}
+// Bestillinger på samme drink laves sammen. De ældste først.
+export function tickets(wishes) {
+  const out = []; for (const w of wishes) { if (!w.order) continue; const same = w.recipe && out.find((t) => t.recipe === w.recipe); if (same) same.rows.push(w); else out.push({ recipe: w.recipe || "", rows: [w] }); }
+  return out;
+}
+// "24-05 Anna", "24/5 Anna" og "24. maj" bliver til mærkedage
+export function parseDays(text) {
+  const months = "jan feb mar apr maj jun jul aug sep okt nov dec".split(" "), days = [], bad = [];
+  for (const line of String(text).split("\n").map((l) => l.trim()).filter(Boolean)) {
+    const m = line.match(/^(\d{1,2})\s*(?:[-/.]\s*(\d{1,2})|\.?\s*([a-zæøå]{3,}))\.?(?:[-/. ]\d{4})?(?:\s+(.*))?$/i), d = m && +m[1], mo = m && (m[2] ? +m[2] : months.indexOf(m[3].slice(0, 3).toLowerCase().replace("may", "maj").replace("oct", "okt")) + 1);
+    if (!m || mo < 1 || mo > 12 || d < 1 || d > new Date(2024, mo, 0).getDate()) bad.push(line); else days.push({ day: `${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`, name: (m[4] || "").trim().slice(0, 30) });
+  }
+  return { days, bad };
+}
 // "=ost" er kun hele ordet, "*bøf" også sidst i et ord, ellers skal ordet starte sådan
 export function says(text, word) {
   const mode = "=*".includes(word[0]) ? word[0] : "", plain = mode ? word.slice(1) : word;

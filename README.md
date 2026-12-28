@@ -41,6 +41,14 @@
 
 📱 **Gæstemenu.** Gæster scanner en QR-kode og bestiller fra deres egen telefon uden at logge ind. De får besked, når drinken er klar.
 
+🔔 **Besked og barskærm.** Få besked på telefonen, når en gæst bestiller. Barskærmen viser køen på en tablet, samler ens drinks og holder skærmen tændt. Åbn den direkte på `/barmate#board`.
+
+👅 **Gæsternes smag.** Skriv, hvad Anna kan lide, og giv stjerner til det, hun får. Så foreslår bartenderen drinks til netop hende. Kun gæster, du selv opretter, bliver husket.
+
+🎄 **Pynt efter årstiden.** Baren og bartenderen klæder sig ud til årstiderne, jul, nytår, fastelavn, påske, sankthans, halloween og flere. Tilføj husets egne mærkedage, eller slå pynten fra.
+
+📊 **Årets bar.** Mest lavede drinks, bedste stjerner, travleste måned og værdien af det, der er brugt.
+
 🎉 **Planlæg en fest.** Vælg antal gæster og drinks. BarMate regner ud, hvad der mangler, og skriver det på indkøbslisten.
 
 ⏳ **Drik først.** BarMate husker, hvornår en flaske blev åbnet, og foreslår drinks til dem, der taber smagen først.
@@ -48,6 +56,8 @@
 🎙️ **Tal til baren.** Spørg Home Assistants Assist: *Hvad kan jeg lave i baren?*, *Hvilken vin passer til laks?*, *Hvordan laver jeg en Negroni i baren?*, *Hvad skal drikkes først?* eller *Drej lykkehjulet*.
 
 <table><tr><td width="50%"><img src="docs/img/drinks.webp" width="100%" alt="Drinks, der kan laves nu"></td><td width="50%"><img src="docs/img/trin.webp" width="100%" alt="Trin for trin"></td></tr><tr><td><img src="docs/img/bland.webp" width="100%" alt="Bland selv"></td><td><img src="docs/img/hjul.webp" width="100%" alt="Lykkehjulet"></td></tr></table>
+
+<img src="docs/img/pynt.webp" width="100%" alt="Baren pyntet til jul, nytår, påske og halloween">
 
 ## Sammen med MenuMate og RoomMate
 
@@ -58,6 +68,7 @@ BarMate virker alene. Har du de andre, finder de selv hinanden.
 - Lime, juice, fløde og sukker fra MenuMates lager står på hylden med et grønt *MM* og trækkes fra, når du laver en drink.
 - Det, du mangler, kan skrives på MenuMates indkøbsliste.
 - Fra MenuMate 0.44.0 har hver ret knappen *Hvad passer til?*. Den foreslår flasker fra din bar, og vælger du en, trækkes den fra lageret. Låste flasker foreslås ikke.
+- Fra MenuMate 0.45.0 viser *Se tilbud* ugens avistilbud i nærheden på det, der mangler i baren eller til festen.
 - **Valgfrit:** foreslå noget at drikke til dagens ret. Det er slået fra fra starten, og den foreslår kun noget, du selv har stående.
 
 **[RoomMate](https://github.com/Sipper2901/RoomMate)**
@@ -111,6 +122,7 @@ Der er også sensorer for antal drinks, flasker, næsten tomme og værdi, og hæ
 - Ønsker, madforslag og bartenderens smag er faste regler og ikke AI. De rammer ikke altid.
 - Alle i huset kan bruge baren. Kun administratorer kan ændre indstillinger og tømme den.
 - Alt gemmes lokalt i Home Assistant og kommer med i din sikkerhedskopi.
+- Forslag til gæster handler kun om smag. Brug dem aldrig til allergi.
 - Hvor længe en åben flaske holder smagen, er et skøn. Lugt og smag, før du bruger den.
 - Opskrifterne ligger i [`catalog.json`](custom_components/barmate/frontend/catalog.json). Nye er velkomne.
 

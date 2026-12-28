@@ -18,6 +18,7 @@ from typing import Any
 MAX_ITEMS = 500
 MAX_LOG = 100
 MAX_LIST = 200
+MAX_PEOPLE = 60
 MAX_INGREDIENTS = 30
 BOTTLE = "bottle"  # i loggen: hældt op uden at være en drink
 ALCOHOL = ("spirit", "liqueur", "wine")
@@ -28,8 +29,17 @@ ROLES = ("", "mud", "top", "gar", "opt", "float", "sink", "hot")
 UNITS = ("", "leaf", "slice", "tsp", "dash", "stk", "pinch", "cl", "rim", "sprig")
 COLOUR = re.compile(r"^#[0-9a-fA-F]{6}\Z")
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}\Z")
+PHONE = re.compile(r"^mobile_app_[a-z0-9_]{1,80}\Z")
+MONTH_DAY = re.compile(r"^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\Z")
+SPLIT = re.compile(r",|\.\s|\n|\beller\b", re.IGNORECASE)
+SIZE = re.compile(r"\d+(?:[.,]\d+)?(?:\s*-\s*\d+(?:[.,]\d+)?)?\s*(?:cl|l|liter)\b", re.I)
 KEY = re.compile(r"^[A-Za-z0-9_-]{1,40}\Z")
 
+SEASONS = (
+    *("auto", "off", "winter", "spring", "summer", "autumn", "xmas", "newyear", "valentine"),
+    *("carnival", "easter", "patrick", "midsummer", "halloween", "flag", "birthday"),
+)
+MAX_YEARS = 10
 ENTITIES = {"todo": ("todo",), "scene": ("scene", "script"), "ai": ("ai_task",)}
 
 DEFAULTS: dict[str, Any] = {
@@ -40,6 +50,9 @@ DEFAULTS: dict[str, Any] = {
     "menumate": True,
     "pair": False,
     "voice": True,
+    "season": "auto",
+    "days": [],
+    "phones": [],
     "todo": "",
     "scene": "",
     "ai": "",
@@ -98,6 +111,41 @@ def says(text: str, word: str) -> bool:
             return True
         at = text.find(plain, at + 1)
     return False
+
+
+def match_offers(
+    catalog: dict[str, Any], wanted: list[str], rows: list[Any], most: int = 3
+) -> dict[str, list[dict[str, Any]]]:
+    """Find flasken i tilbud som "Baileys, Gordons gin eller Bacardi rom". Billigst først."""
+    out: dict[str, list[dict[str, Any]]] = {kind: [] for kind in wanted}
+    for row in rows:
+        try:
+            name, text = str(row["name"]), str(row.get("text") or "")
+            offer = {
+                "store": str(row["store"])[:60],
+                "price": round(float(row["price"]), 2),
+                "until": str(row.get("until") or "")[:10],
+                "link": link if (link := str(row.get("link") or "")).startswith("https://") else "",
+            }
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+        size = SIZE.search(text)
+        # En lang salgstekst nævner alt muligt, så den bruges ikke til at finde varen
+        parts = SPLIT.split(f"{name}, {text}" if len(text) <= 250 else name)
+        seen = set()
+        for part in parts:
+            kind = guess(catalog, part)
+            if kind in out and kind not in seen:
+                seen.add(kind)
+                label = " ".join(part.split())[:60]
+                out[kind].append({**offer, "name": label, "size": size.group(0) if size else ""})
+    for kind, found in out.items():
+        found.sort(key=lambda o: (o["price"], o["store"]))
+        stores: dict[str, dict[str, Any]] = {}
+        for offer in found:
+            stores.setdefault(offer["store"], offer)
+        out[kind] = list(stores.values())[:most]
+    return {kind: found for kind, found in out.items() if found}
 
 
 def _text(value: Any, limit: int, what: str, *, required: bool = True) -> str:
@@ -172,14 +220,17 @@ class Bar:
         except (BarError, TypeError):
             settings = copy.deepcopy(DEFAULTS)
         log = data.get("log")
-        return {
+        clean = {
             "settings": settings,
             "items": keep("items", self._item, MAX_ITEMS),
             "recipes": keep("recipes", self._recipe, MAX_LIST),
             "ratings": ratings,
             "wishes": keep("wishes", self._wish, MAX_LIST),
             "log": keep("log", self._log, len(log))[-MAX_LOG:] if isinstance(log, list) else [],
+            "people": keep("people", self._person, MAX_PEOPLE),
         }
+        clean["stats"] = self._stats(data.get("stats"), clean)
+        return clean
 
     # ---- kontrol af det, der kommer ind ----
 
@@ -253,21 +304,100 @@ class Bar:
             out["recipe"] = _key(row["recipe"], "recipe")
         if row.get("order") is True:
             out["order"] = True  # bestilt af en gæst og ikke lavet endnu
+            out["at"] = _text(row.get("at"), 40, "at", required=False)
         return out
 
     @staticmethod
     def _log(row: dict[str, Any]) -> dict[str, Any]:
         used = [
-            {"id": str(use["id"]), "amt": _number(use["amt"], 0, 10_000, "amount")}
+            {
+                "id": str(use["id"]),
+                "amt": _number(use["amt"], 0, 10_000, "amount"),
+                **({"kind": str(use["kind"])[:40]} if use.get("kind") else {}),
+            }
             for use in row.get("used", [])
         ]
         return {
+            "worth": _number(row.get("worth", 0), 0, 1_000_000, "worth"),
             "id": _key(row.get("id") or new_id(), "id"),
             "recipe": _key(row["recipe"], "recipe"),
             "servings": int(_number(row.get("servings", 1), 1, 24, "servings")),
             "at": _text(row.get("at"), 40, "at", required=False),
             "used": used,
         }
+
+    def _person(self, row: dict[str, Any]) -> dict[str, Any]:
+        """En gæst med en smag. Kun dem, nogen selv har oprettet."""
+        had = {}
+        for key, drink in (row.get("had") or {}).items():
+            had[_key(key, "recipe")] = {
+                "n": int(_number(drink.get("n", 0), 0, 10_000, "n")),
+                "stars": int(_number(drink.get("stars", 0), 0, 5, "stars")),
+            }
+        return {
+            "id": _key(row.get("id") or new_id(), "id"),
+            "name": _text(row.get("name"), 30, "name"),
+            "likes": _text(row.get("likes"), 140, "likes", required=False),
+            "had": had,
+        }
+
+    def _stats(self, saved: Any, data: dict[str, Any]) -> dict[str, Any]:
+        """Tal for hvert år. En bar fra før tallene fandtes får dem regnet ud fra loggen."""
+        out: dict[str, Any] = {}
+        if not isinstance(saved, dict):
+            kinds = {item["id"]: item for item in data["items"]}
+            for row in data["log"]:
+                for use in row["used"]:
+                    if "kind" not in use and use["id"] in kinds:
+                        use["kind"] = kinds[use["id"]]["kind"]
+                self._count(out, row, 1)
+            return out
+        for year, row in saved.items():
+            try:
+                if not re.match(r"^\d{4}\Z", str(year)):
+                    continue
+                months = [int(_number(n, 0, 1_000_000, "stats")) for n in row["months"]]
+                out[str(year)] = {
+                    "drinks": {
+                        _key(k, "stats"): int(_number(n, 1, 1_000_000, "stats"))
+                        for k, n in row["drinks"].items()
+                    },
+                    "cl": {
+                        k: _number(n, 0, 10_000_000, "stats")
+                        for k, n in row["cl"].items()
+                        if k in self.kinds
+                    },
+                    "worth": _number(row["worth"], 0, 100_000_000, "stats"),
+                    "months": [*months, *[0] * 12][:12],
+                }
+            except (BarError, TypeError, KeyError, AttributeError, ValueError):
+                continue
+        return {year: out[year] for year in sorted(out)[-MAX_YEARS:]}
+
+    def _count(self, stats: dict[str, Any], row: dict[str, Any], sign: int) -> None:
+        """Læg en linje fra loggen til årets tal, eller træk den fra igen."""
+        at = row["at"]
+        if not DAY.match(at[:10]) or not 1 <= int(at[5:7]) <= 12:
+            return
+        year = stats.setdefault(at[:4], {"drinks": {}, "cl": {}, "worth": 0, "months": [0] * 12})
+        if row["recipe"] != BOTTLE:
+            servings = row["servings"] * sign
+            count = year["drinks"].get(row["recipe"], 0) + servings
+            if count > 0:
+                year["drinks"][row["recipe"]] = count
+            else:
+                year["drinks"].pop(row["recipe"], None)
+            month = int(at[5:7]) - 1
+            year["months"][month] = max(0, year["months"][month] + servings)
+        for use in row["used"]:
+            kind = use.get("kind")
+            if kind in self.kinds and self.kinds[kind]["u"] == "cl":
+                cl = round(year["cl"].get(kind, 0) + use["amt"] * sign, 2)
+                if cl > 0:
+                    year["cl"][kind] = cl
+                else:
+                    year["cl"].pop(kind, None)
+        year["worth"] = max(0, round(year["worth"] + row.get("worth", 0) * sign, 2))
 
     def _settings(self, row: dict[str, Any]) -> dict[str, Any]:
         language = row.get("language", "auto")
@@ -285,6 +415,11 @@ class Bar:
             "menumate": bool(row.get("menumate", True)),
             "pair": bool(row.get("pair", False)),
             "voice": bool(row.get("voice", True)),
+            "season": row.get("season") if row.get("season") in SEASONS else "auto",
+            "days": self._days(row.get("days")),
+            "phones": [p for p in row.get("phones") or [] if isinstance(p, str) and PHONE.match(p)][
+                :10
+            ],
             "todo": _text(row.get("todo"), 255, "todo", required=False),
             "scene": _text(row.get("scene"), 255, "scene", required=False),
             "ai": _text(row.get("ai"), 255, "ai", required=False),
@@ -292,6 +427,16 @@ class Bar:
             if isinstance(exclude, list)
             else [],
         }
+
+    @staticmethod
+    def _days(rows: Any) -> list[dict[str, str]]:
+        """Husets egne mærkedage: måned og dag, og hvad den hedder."""
+        out = []
+        for row in rows if isinstance(rows, list) else []:
+            if isinstance(row, dict) and MONTH_DAY.match(str(row.get("day"))):
+                name = _text(row.get("name"), 30, "name", required=False)
+                out.append({"day": row["day"], "name": name})
+        return out[:40]
 
     # ---- ændringer ----
 
@@ -338,7 +483,7 @@ class Bar:
         return saved
 
     def remove(self, what: str, key: str) -> None:
-        if what not in ("items", "recipes", "wishes"):
+        if what not in ("items", "recipes", "wishes", "people"):
             raise BarError("what")
         rows = [row for row in self.data[what] if row["id"] != key]
         if len(rows) == len(self.data[what]):
@@ -346,6 +491,8 @@ class Bar:
         self.data[what] = rows
         if what == "recipes":
             self.data["ratings"].pop(key, None)
+            for person in self.data["people"]:
+                person["had"].pop(key, None)
 
     def save_recipe(self, row: dict[str, Any]) -> str:
         recipe = self._recipe(row)
@@ -369,9 +516,41 @@ class Bar:
     def served(self, recipe: str, servings: int) -> list[str]:
         """Drinken er lavet, så de ældste bestillinger på den er klar."""
         rows = [w for w in self.orders() if w.get("recipe") == recipe][:servings]
+        return self.serve([row["id"] for row in rows])
+
+    def serve(self, ids: list[str]) -> list[str]:
+        """Disse bestillinger er klar. Giver dem, der stadig ventede."""
+        rows = [w for w in self.orders() if w["id"] in ids]
         for row in rows:
             self.data["wishes"].remove(row)
+            person = next(
+                (p for p in self.data["people"] if norm(p["name"]) == norm(row["who"])), None
+            )
+            if person and row.get("recipe"):
+                self.had(person["id"], row["recipe"])
         return [row["id"] for row in rows]
+
+    # ---- gæsternes smag ----
+
+    def save_person(self, row: dict[str, Any]) -> str:
+        """Navn og smag. Det, personen har drukket, bliver stående."""
+        old = next((p for p in self.data["people"] if p["id"] == row.get("id")), None)
+        person = self._person({**row, "had": old["had"] if old else {}})
+        self._put(self.data["people"], person, MAX_PEOPLE)
+        return person["id"]
+
+    def had(self, key: str, recipe: str, count: int = 1, stars: int | None = None) -> None:
+        """Personen har fået en drink, eller har givet den stjerner."""
+        person = next((p for p in self.data["people"] if p["id"] == key), None)
+        if person is None:
+            raise BarError("not_found")
+        self.recipe(recipe)
+        drink = person["had"].setdefault(recipe, {"n": 0, "stars": 0})
+        drink["n"] += count
+        if stars is not None:
+            drink["stars"] = int(_number(stars, 0, 5, "stars"))
+        if not drink["n"] and not drink["stars"]:
+            del person["had"][recipe]
 
     def settings(self, row: dict[str, Any]) -> None:
         self.data["settings"] = self._settings({**self.data["settings"], **row})
@@ -430,19 +609,33 @@ class Bar:
         # Alt kontrolleres, før noget hældes op, så en fejl aldrig efterlader halve ændringer
         checked = [(str(row["id"]), _number(row["amt"], 0, 10_000, "amount")) for row in used]
         mine = {item["id"]: item for item in self.data["items"]}
-        done, other = [], []
+        done, other, worth = [], [], 0.0
         for key, amount in checked:
             if (item := mine.get(key)) is not None:
                 taken = round(min(amount, item["left"]), 2)
                 self._pour(item, item["left"] - taken, when[:10])
-                done.append({"id": key, "amt": taken})
+                worth += taken / item["size"] * item.get("price", 0)
+                done.append({"id": key, "amt": taken, "kind": item["kind"]})
             elif key.startswith("mm-"):
                 other.append({"id": key, "amt": amount})
-        self.data["log"].append(
-            {"id": new_id(), "recipe": recipe, "servings": servings, "at": when, "used": done}
-        )
-        self.data["log"] = self.data["log"][-MAX_LOG:]
+        self._write(recipe, servings, when, done, worth)
         return other
+
+    def _write(
+        self, recipe: str, servings: int, when: str, used: list[dict[str, Any]], worth: float
+    ) -> dict[str, Any]:
+        """Skriv i loggen og i årets tal."""
+        row = {
+            "id": new_id(),
+            "recipe": recipe,
+            "servings": servings,
+            "at": when,
+            "used": used,
+            "worth": round(worth, 2),
+        }
+        self.data["log"] = [*self.data["log"], row][-MAX_LOG:]
+        self._count(self.data["stats"], row, 1)
+        return row
 
     def use_bottle(self, wanted: str, amount: float | None, when: str) -> dict[str, Any]:
         """Hæld op af en flaske uden at lave en drink. Uden mængde bruges resten af den åbne."""
@@ -461,14 +654,9 @@ class Bar:
             amount = self.open_left(item)
         taken = round(min(_number(amount, 0.1, 10_000, "amount"), item["left"]), 2)
         self._pour(item, item["left"] - taken, when[:10])
-        log = {
-            "id": new_id(),
-            "recipe": BOTTLE,
-            "servings": 1,
-            "at": when,
-            "used": [{"id": item["id"], "amt": taken}],
-        }
-        self.data["log"] = [*self.data["log"], log][-MAX_LOG:]
+        used = [{"id": item["id"], "amt": taken, "kind": item["kind"]}]
+        worth = taken / item["size"] * item.get("price", 0)
+        log = self._write(BOTTLE, 1, when, used, worth)
         return {
             "id": item["id"],
             "name": item["name"],
@@ -493,6 +681,7 @@ class Bar:
         if row is None:
             raise BarError("nothing")
         rows.remove(row)
+        self._count(self.data["stats"], row, -1)
         mine = {item["id"]: item for item in self.data["items"]}
         for use in row["used"]:
             if (item := mine.get(use["id"])) is not None:

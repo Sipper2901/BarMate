@@ -13,6 +13,7 @@ from custom_components.barmate.bar import (
     from_menumate,
     guess,
     load_catalog,
+    match_offers,
     menumate_change,
 )
 
@@ -358,3 +359,100 @@ def test_orders_are_served_oldest_first():
     assert bar.served("mojito", 2) == ids[:2]
     assert bar.served("daiquiri", 2) == []
     assert [w["who"] for w in bar.data["wishes"]] == ["c", ""]
+
+
+def test_the_numbers_of_the_year_follow_and_can_be_undone():
+    bar = Bar(CATALOG, {"items": [bottle("gin", 140, price=100)]})
+    bar.made("gin_tonic", 2, [{"id": "gin", "amt": 10}], "2026-12-24T20:00:00")
+    bar.use_bottle("gin", 7, "2026-12-25T20:00:00")
+    bar.made("gin_tonic", 1, [{"id": "gin", "amt": 5}], "2027-01-01T01:00:00")
+    year = bar.data["stats"]["2026"]
+    assert year["drinks"] == {"gin_tonic": 2} and year["months"][11] == 2
+    assert year["cl"] == {"gin": 17} and year["worth"] == pytest.approx(24.29, abs=0.01)
+    assert bar.data["stats"]["2027"]["months"][0] == 1
+    again = Bar(CATALOG, json.loads(json.dumps(bar.data)))
+    assert again.data == bar.data
+    bar.data["items"].clear()  # også når flasken er slettet siden
+    for _ in range(3):
+        bar.undo()
+    empty = {"drinks": {}, "cl": {}, "worth": 0, "months": [0] * 12}
+    assert bar.data["stats"]["2026"] == empty
+
+
+def test_the_numbers_of_an_older_bar_come_from_its_log():
+    used = [{"id": "gin", "amt": 5}]
+    log = [
+        {"id": "a", "recipe": "gin_tonic", "servings": 1, "at": "2026-11-02T20:00", "used": used}
+    ]
+    bar = Bar(CATALOG, {"items": [bottle("gin")], "log": [*log, {**log[0], "id": "b", "at": ""}]})
+    assert bar.data["stats"]["2026"]["drinks"] == {"gin_tonic": 1}
+    assert bar.data["stats"]["2026"]["cl"] == {"gin": 5}
+    bad = {"2026": {"drinks": {}}, "x": 1, "2025": {**bar.data["stats"]["2026"], "months": [1]}}
+    assert list(Bar(CATALOG, {"items": [], "stats": bad}).data["stats"]) == ["2025"]
+    assert len(Bar(CATALOG, {"items": [], "stats": bad}).data["stats"]["2025"]["months"]) == 12
+
+
+def test_taste_of_a_guest():
+    bar = Bar(CATALOG, {})
+    key = bar.save_person({"name": " Anna ", "likes": "surt", "had": {"mojito": {"n": 9}}})
+    assert bar.data["people"][0]["had"] == {}  # kan ikke skrives udefra
+    bar.wish({"who": "anna", "text": "Mojito", "recipe": "mojito", "order": True})
+    bar.wish({"who": "Ukendt", "text": "Mojito", "recipe": "mojito", "order": True})
+    assert len(bar.served("mojito", 5)) == 2
+    bar.had(key, "mojito", 0, 4)
+    assert bar.data["people"][0]["had"] == {"mojito": {"n": 1, "stars": 4}}
+    bar.save_person({"id": key, "name": "Anna", "likes": "sødt"})
+    assert bar.data["people"][0]["had"]["mojito"]["stars"] == 4
+    bar.had(key, "daiquiri", 0, 3)
+    bar.had(key, "daiquiri", 0, 0)
+    assert "daiquiri" not in bar.data["people"][0]["had"]
+    assert len(bar.data["people"]) == 1  # ukendte navne gemmes aldrig af sig selv
+    for args in ((key, "findes_ikke"), ("nej", "mojito")):
+        with pytest.raises(BarError):
+            bar.had(*args)
+    assert Bar(CATALOG, json.loads(json.dumps(bar.data))).data == bar.data
+    bar.remove("people", key)
+    assert bar.data["people"] == []
+
+
+def test_settings_for_decorations_and_phones():
+    bar = Bar(CATALOG, {})
+    days = [
+        {"day": "05-24", "name": "Anna"},
+        {"day": "13-01"},
+        {"day": "2-3"},
+        "x",
+        {"day": "02-29"},
+    ]
+    phones = ["mobile_app_min", "notify", "mobile_app_x; rm", 5]
+    bar.settings({"season": "halloween", "days": days, "phones": phones})
+    settings = bar.data["settings"]
+    assert settings["season"] == "halloween" and settings["phones"] == ["mobile_app_min"]
+    assert [d["day"] for d in settings["days"]] == ["05-24", "02-29"]
+    bar.settings({"season": "findes ikke"})
+    assert bar.data["settings"]["season"] == "auto"
+
+
+def test_offers_find_the_bottle_in_a_mixed_leaflet():
+    def row(name, text, store, price, link="https://x"):
+        return dict(name=name, text=text, store=store, price=price, link=link, until="2026-12-31")
+
+    rows = [
+        row("Baileys, Gordons gin eller Bacardi rom", "50-70 cl. 16-40%", "REMA 1000", 79),
+        row("Spiritusmarked", "70 cl. Captain Morgan, Gordons gin eller tequila", "Netto", 85),
+        row("Tanqueray Gin", "70 cl.", "Netto", 99, link="javascript:alert(1)"),
+        row("Whitley Neill Ginger Gin", "70 cl.", "Bilka", 60),
+        row("No. 1", "Perfekt til gin. " * 40, "Grænsen", 1),
+        {"name": "uden pris", "store": "x"},
+        "x",
+    ]
+    found = match_offers(CATALOG, ["gin", "ginger", "dark_rum", "campari"], rows)
+    assert [(o["store"], o["price"]) for o in found["gin"]] == [
+        ("Bilka", 60),
+        ("REMA 1000", 79),
+        ("Netto", 85),
+    ]
+    assert found["gin"][1]["name"] == "Gordons gin" and found["gin"][1]["size"] == "50-70 cl"
+    assert found["dark_rum"][0]["store"] == "Netto"
+    assert set(found) == {"gin", "dark_rum"}
+    assert all(o["link"] in ("", "https://x") for rows in found.values() for o in rows)

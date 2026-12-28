@@ -16,6 +16,7 @@ from aiohttp import web
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.helpers.http import KEY_HASS
 from homeassistant.helpers.network import NoURLAvailableError, get_url
+from homeassistant.util import dt as dt_util
 
 from .bar import BarError
 from .const import DOMAIN
@@ -103,6 +104,9 @@ class Guests:
             "keeper": mate.settings["keeper"],
             "language": mate.settings["language"],
             "open": mate.open,
+            # Kun om der er en mærkedag i dag, aldrig hvis
+            "season": mate.settings["season"],
+            "special": any(d["day"] == f"{dt_util.now():%m-%d}" for d in mate.settings["days"]),
             "drinks": drinks,
             "waiting": [w["id"] for w in mate.bar.orders()],
             "done": list(self.done),
@@ -121,6 +125,7 @@ class Guests:
         if len(mate.bar.orders()) >= MAX_WAITING:
             raise BarError("busy")
         wish: dict[str, Any] = {"who": data.get("who"), "text": data.get("text"), "order": True}
+        wish["at"] = dt_util.now().isoformat(timespec="seconds")
         if not isinstance(wish["who"], str) or not wish["who"].strip():
             raise BarError("who")
         if (key := data.get("recipe")) is not None:

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import * as SEA from "../custom_components/barmate/frontend/season.js";
 import * as L from "../custom_components/barmate/frontend/logic.js";
 import { translator } from "../custom_components/barmate/frontend/text.js";
 import { steps, amountText } from "../custom_components/barmate/frontend/steps.js";
@@ -120,4 +121,43 @@ test("festen: drinks fordeles, hylden bruges først, og resten købes", () => {
 test("ingen tekst står der to gange, for så vinder den sidste i stilhed", () => {
   const keys = [...fs.readFileSync(new URL("../custom_components/barmate/frontend/text.js", import.meta.url), "utf8").matchAll(/(?:^\s*|, )([a-z][a-z0-9_]*): \[/gm)].map((m) => m[1]);
   assert.ok(keys.length > 250); assert.deepEqual(keys.filter((k, i) => keys.indexOf(k) !== i), []);
+});
+
+test("kalenderen rammer højtiderne", () => {
+  const at = (s, days = []) => SEA.season(new Date(`${s}T12:00:00`), days).key;
+  for (const [day, key] of [["2026-12-24", "xmas"], ["2026-12-26", "xmas"], ["2026-12-27", "winter"], ["2026-12-31", "newyear"], ["2027-01-01", "newyear"], ["2027-01-02", "winter"], ["2027-02-07", "carnival"], ["2027-02-14", "valentine"], ["2027-03-28", "easter"], ["2027-03-29", "easter"], ["2027-03-30", "spring"], ["2027-06-05", "flag"], ["2027-06-23", "midsummer"], ["2027-07-15", "summer"], ["2027-10-31", "halloween"], ["2027-11-05", "autumn"]]) assert.equal(at(day), key, day);
+  const days = [{ day: "12-24", name: "Anna" }, { day: "02-29", name: "Bo" }];
+  assert.deepEqual(SEA.season(new Date("2026-12-24T12:00:00"), days), { key: "birthday", names: ["Anna"] }); // egen mærkedag vinder
+  assert.equal(at("2027-02-28", days), "birthday"); assert.equal(at("2024-02-28", days), "winter"); assert.equal(at("2024-02-29", days), "birthday");
+  assert.equal(SEA.season(new Date(), [], "off").key, ""); assert.equal(SEA.season(new Date(), [], "halloween").key, "halloween");
+});
+
+test("alle temaer har tegninger, tekster og drinks", () => {
+  const da = translator("da"), py = fs.readFileSync(new URL("../custom_components/barmate/bar.py", import.meta.url), "utf8");
+  for (const key of [...SEA.SEASONS, ...SEA.DAYS]) {
+    assert.ok(SEA.garland(key).startsWith('url("data:'), key); assert.ok(SEA.stand(key).includes("<path") || SEA.stand(key).includes("<circle"), key); assert.ok(da.has(`sea_${key}`) && da.has(`hi_${key}`), key); assert.ok(SEA.seasonal(key, cat.recipes).length > 2, key); assert.ok(py.includes(`"${key}"`), key);
+    for (const svg of [SEA.stand(key), decodeURIComponent(SEA.garland(key)), JSON.stringify(SEA.HATS[key] || "")]) assert.doesNotMatch(svg, /undefined|NaN/, key);
+  }
+  assert.equal(SEA.garland(""), ""); assert.equal(SEA.falling("summer"), "");
+});
+
+test("mærkedage kan skrives på flere måder", () => {
+  assert.deepEqual(L.parseDays("24-05 Anna\n17/9 Bryllupsdag\n\n24. maj Bo\n1.12.2020 Ida\n29-02"), { days: [{ day: "05-24", name: "Anna" }, { day: "09-17", name: "Bryllupsdag" }, { day: "05-24", name: "Bo" }, { day: "12-01", name: "Ida" }, { day: "02-29", name: "" }], bad: [] });
+  assert.deepEqual(L.parseDays("31-02 X\nAnna\n5-13 Y").bad, ["31-02 X", "Anna", "5-13 Y"]);
+});
+
+test("en gæsts smag", () => {
+  const items = Object.keys(cat.kinds).map((k) => ({ id: k, name: k, kind: k, size: cat.kinds[k].size, left: 500 })), who = (p) => L.forPerson(cat, items, cat.recipes, { had: {}, ...p }, 8);
+  assert.deepEqual(who({}), []);
+  const sour = who({ likes: "surt og gin" }); assert.ok(sour.length && sour[0].tags.includes("sour") && sour[0].ing.some((i) => i[0] === "gin"));
+  assert.ok(who({ likes: "ikke gin, frisk" }).every((r) => !r.ing.some((i) => i[0] === "gin")));
+  assert.ok(who({ likes: "uden alkohol" }).every((r) => r.tags.includes("zero")));
+  const top = sour[0].id; assert.ok(!who({ likes: "surt og gin", had: { [top]: { n: 1, stars: 2 } } }).some((r) => r.id === top)); // kunne ikke lide den
+  assert.equal(who({ likes: "", had: { mojito: { n: 2, stars: 5 } } })[0].id, "mojito");
+  assert.deepEqual(L.forPerson(cat, [], cat.recipes, { likes: "gin", had: {} }), []); // kun det, hylden rækker til
+});
+
+test("ens bestillinger bliver til én seddel", () => {
+  const w = (id, recipe, order = true) => ({ id, recipe, order, who: id });
+  assert.deepEqual(L.tickets([w("a", "mojito"), w("b", ""), w("c", "mojito"), w("d", ""), w("e", "mojito", false)]).map((k) => [k.recipe, k.rows.map((r) => r.id).join("")]), [["mojito", "ac"], ["", "b"], ["", "d"]]);
 });

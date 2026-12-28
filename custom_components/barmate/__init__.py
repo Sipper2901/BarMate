@@ -132,7 +132,10 @@ async def _items(mate: BarMate, data: dict[str, Any]) -> Any:
 
 
 async def _remove(mate: BarMate, data: dict[str, Any]) -> None:
+    ordered = data["what"] == "wishes" and data["id"] in [w["id"] for w in mate.bar.orders()]
     mate.bar.remove(data["what"], data["id"])
+    if ordered:
+        mate.forget_message(data["id"])
     await mate.changed()
 
 
@@ -151,18 +154,32 @@ async def _wish(mate: BarMate, data: dict[str, Any]) -> Any:
     return await mate.add_wish(data["wish"])
 
 
-async def _served(mate: BarMate, data: dict[str, Any]) -> None:
-    """En bestilling er klar, også når den ikke blev lavet efter en opskrift."""
-    mate.bar.remove("wishes", data["id"])
-    mate.guests.done.append(data["id"])
+async def _served(mate: BarMate, data: dict[str, Any]) -> Any:
+    """Bestillinger er klar. Er det drinks fra kortet, trækkes de fra lageret, hvis det rækker."""
+    return await mate.serve([str(i) for i in data["ids"]])
+
+
+async def _person(mate: BarMate, data: dict[str, Any]) -> Any:
+    saved = mate.bar.save_person(data["person"])
     await mate.changed()
+    return {"id": saved}
+
+
+async def _had(mate: BarMate, data: dict[str, Any]) -> None:
+    mate.bar.had(data["id"], data["recipe"], 0, data["stars"])
+    await mate.changed()
+
+
+async def _offers(mate: BarMate, data: dict[str, Any]) -> Any:
+    return {"offers": await mate.offers([str(k) for k in data["kinds"]][:20])}
 
 
 async def _make(mate: BarMate, data: dict[str, Any]) -> Any:
     servings = int(data.get("servings", 1))
     if not 1 <= servings <= 24:
         raise BarError("servings")
-    return await mate.make(data["recipe"], servings, data["used"])
+    people = [str(p) for p in data.get("who", [])][:20]
+    return await mate.make(data["recipe"], servings, data["used"], people, data.get("stars"))
 
 
 async def _undo(mate: BarMate, data: dict[str, Any]) -> None:
@@ -224,6 +241,9 @@ ACTIONS: dict[str, Action] = {
     "wish": _wish,
     "make": _make,
     "served": _served,
+    "person": _person,
+    "had": _had,
+    "offers": _offers,
     "undo": _undo,
     "shop": _shop,
     "open": _open,

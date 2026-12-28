@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import random
 from collections.abc import Callable
 from typing import Any
@@ -17,7 +18,7 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .bar import Bar, BarError, from_menumate, menumate_change, norm
+from .bar import Bar, BarError, from_menumate, match_offers, menumate_change, norm
 from .const import (
     EVENT_DRINK_MADE,
     EVENT_WISH,
@@ -29,6 +30,7 @@ from .const import (
 from .guest import Guests
 from .voice import Voice
 
+_LOGGER = logging.getLogger(__name__)
 MENUMATE = "menumate"
 MAX_PHOTO = 160_000
 MAX_PHOTOS = 700
@@ -132,7 +134,10 @@ class BarMate:
     @callback
     def _service_changed(self, event: Event[Any]) -> None:
         """MenuMate er startet eller stoppet, så indkøbslisten kan være kommet eller gået."""
-        if (event.data["domain"], event.data["service"]) == (MENUMATE, "add_shopping_item"):
+        domain, service = event.data["domain"], event.data["service"]
+        if (domain == MENUMATE and service in ("add_shopping_item", "find_offers")) or (
+            domain == "notify" and service.startswith("mobile_app_")
+        ):
             self.tell()
 
     @callback
@@ -173,6 +178,15 @@ class BarMate:
             ({"id": s.entity_id, "name": s.name} for s in states), key=lambda e: e["name"]
         )
 
+    def _phones(self) -> list[dict[str, str]]:
+        """Telefoner med Home Assistants app."""
+        found = self.hass.services.async_services_for_domain("notify")
+        return [
+            {"id": name, "name": name.removeprefix("mobile_app_").replace("_", " ").capitalize()}
+            for name in sorted(found)
+            if name.startswith("mobile_app_")
+        ]
+
     def _has_menumate(self) -> bool:
         return self.hass.services.has_service(MENUMATE, "add_shopping_item")
 
@@ -186,6 +200,8 @@ class BarMate:
             "links": {
                 "menumate": self._has_menumate(),
                 "shopping": self._shopping_target() is not None,
+                "offers": self._has_offers(),
+                "phones": self._phones(),
                 "ai": self._entities("ai_task"),
                 "todo": self._entities("todo"),
                 "scene": [*self._entities("scene"), *self._entities("script")],
@@ -216,7 +232,13 @@ class BarMate:
         return len(items)
 
     async def make(
-        self, recipe: str, servings: int, used: list[dict[str, Any]] | None = None
+        self,
+        recipe: str,
+        servings: int,
+        used: list[dict[str, Any]] | None = None,
+        people: list[str] | None = None,
+        stars: int | None = None,
+        orders: list[str] | None = None,
     ) -> dict[str, Any]:
         """Drinken er lavet: træk fra på hylden og i køkkenet."""
         drink = self.bar.recipe(recipe)
@@ -228,7 +250,15 @@ class BarMate:
         kitchen = {i["id"]: i for i in self.extra}
         other = self.bar.made(recipe, servings, used, dt_util.now().isoformat(timespec="seconds"))
         log = self.bar.data["log"][-1]["id"]
-        self.guests.done.extend(self.bar.served(recipe, servings))
+        # Et navn, der både er valgt her og står på en bestilling, tæller kun med én gang
+        asked = {norm(w["who"]) for w in self.bar.orders() if w.get("recipe") == recipe}
+        ready = self.bar.served(recipe, servings) if orders is None else self.bar.serve(orders)
+        left = {norm(w["who"]) for w in self.bar.orders() if w.get("recipe") == recipe}
+        for person in self.bar.data["people"]:
+            if person["id"] in (people or []):
+                counted = norm(person["name"]) in asked - left
+                self.bar.had(person["id"], recipe, 0 if counted else 1, stars or None)
+        self._ready_for_guests(ready)
         await self.changed()
         failed = False
         for use in other:
@@ -245,7 +275,65 @@ class BarMate:
         self.hass.bus.async_fire(
             EVENT_DRINK_MADE, {"recipe": recipe, "name": drink["name"], "servings": servings}
         )
-        return {"kitchen_failed": failed, "log": log}
+        return {"kitchen_failed": failed, "kitchen": bool(other), "log": log}
+
+    async def serve(self, ids: list[str]) -> dict[str, Any]:
+        """Bestillingerne er klar. Drinks fra kortet trækkes fra, når hylden rækker."""
+        rows = [w for w in self.bar.orders() if w["id"] in ids]
+        if not rows:
+            raise BarError("not_found")
+        kinds = {w.get("recipe") for w in rows}
+        if len(kinds) == 1 and (recipe := kinds.pop()):
+            try:
+                return await self.make(recipe, min(24, len(rows)), orders=ids)
+            except BarError:
+                pass  # noget er sluppet op eller slettet, men gæsten skal stadig have besked
+        self._ready_for_guests(self.bar.serve(ids))
+        await self.changed()
+        return {"log": None}
+
+    @callback
+    def _ready_for_guests(self, ids: list[str]) -> None:
+        self.guests.done.extend(ids)
+        for key in ids:
+            self.forget_message(key)
+
+    @callback
+    def forget_message(self, key: str) -> None:
+        """Fjern beskeden fra telefonerne, når bestillingen er væk."""
+        self._notify({"message": "clear_notification", "data": {"tag": f"barmate-{key}"}})
+
+    @callback
+    def _notify(self, data: dict[str, Any]) -> None:
+        """Send til de valgte telefoner. En telefon, der er væk, må ikke stoppe bestillingen."""
+        for phone in self.settings["phones"]:
+            if self.hass.services.has_service("notify", phone):
+                self.hass.async_create_task(self._send(phone, data), eager_start=False)
+
+    async def _send(self, phone: str, data: dict[str, Any]) -> None:
+        try:
+            await self.hass.services.async_call("notify", phone, data, blocking=True)
+        except (HomeAssistantError, vol.Invalid) as err:
+            _LOGGER.warning("Beskeden til %s kunne ikke sendes: %s", phone, err)
+
+    # ---- tilbud fra MenuMate ----
+
+    def _has_offers(self) -> bool:
+        return self.settings["menumate"] and self.hass.services.has_service(MENUMATE, "find_offers")
+
+    async def offers(self, kinds: list[str]) -> dict[str, list[dict[str, Any]]]:
+        """Ugens tilbud på det, der mangler. MenuMate søger, og BarMate finder flasken."""
+        if not self._has_offers():
+            raise BarError("no_offers")
+        known = [k for k in dict.fromkeys(kinds) if k in self.catalog["kinds"] and k != "other"]
+        if not known:
+            return {}
+        names = [self.catalog["kinds"][k]["da"].split(" / ")[0] for k in known]
+        answer = await self.hass.services.async_call(
+            MENUMATE, "find_offers", {"items": names}, blocking=True, return_response=True
+        )
+        rows = (answer or {}).get("offers")
+        return match_offers(self.catalog, known, rows if isinstance(rows, list) else [])
 
     async def add_wish(self, row: dict[str, Any]) -> dict[str, Any]:
         wish = self.bar.wish(row)
@@ -254,6 +342,23 @@ class BarMate:
             EVENT_WISH,
             {"who": wish["who"], "text": wish["text"], "order": bool(wish.get("order"))},
         )
+        if wish.get("order"):
+            danish = self.language() == "da"
+            place = "/barmate#board"
+            self._notify(
+                {
+                    "title": self.settings["name"],
+                    "message": f"{wish['who']} "
+                    + ("vil gerne have: " if danish else "would like: ")
+                    + wish["text"],
+                    "data": {
+                        "tag": f"barmate-{wish['id']}",
+                        "group": "barmate",
+                        "url": place,
+                        "clickAction": place,
+                    },
+                }
+            )
         return wish
 
     def spin(self) -> dict[str, Any]:

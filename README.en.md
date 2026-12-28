@@ -41,6 +41,14 @@
 
 📱 **Guest menu.** Guests scan a QR code and order from their own phone without logging in. They are told when the drink is ready.
 
+🔔 **Messages and a bar screen.** Get a message on your phone when a guest orders. The bar screen shows the queue on a tablet, groups identical drinks and keeps the display on. Open it directly at `/barmate#board`.
+
+👅 **What your guests like.** Write what Anna likes and rate what she gets. The bartender then suggests drinks for her. Only guests you add yourself are remembered.
+
+🎄 **Decorations for the season.** The bar and the bartender dress up for the seasons, Christmas, New Year, carnival, Easter, midsummer, Halloween and more. Add your own special days, or turn decorations off.
+
+📊 **The bar's year.** Drinks made the most, best ratings, busiest month and the value of what was used.
+
 🎉 **Plan a party.** Choose the number of guests and drinks. BarMate works out what is missing and puts it on the shopping list.
 
 ⏳ **Drink first.** BarMate remembers when a bottle was opened and suggests drinks for the ones that lose their taste first.
@@ -48,6 +56,8 @@
 🎙️ **Talk to the bar.** Ask Home Assistant's Assist: *What can I make at the bar?*, *Which wine goes with salmon?*, *How do I make a Negroni at the bar?*, *What should we drink first?* or *Spin the drinks wheel*.
 
 <table><tr><td width="50%"><img src="docs/img/drinks-en.webp" width="100%" alt="Drinks you can make now"></td><td width="50%"><img src="docs/img/trin-en.webp" width="100%" alt="Step by step"></td></tr><tr><td><img src="docs/img/bland-en.webp" width="100%" alt="Mix your own"></td><td><img src="docs/img/hjul-en.webp" width="100%" alt="The wheel"></td></tr></table>
+
+<img src="docs/img/pynt.webp" width="100%" alt="The bar decorated for Christmas, New Year, Easter and Halloween">
 
 ## With MenuMate and RoomMate
 
@@ -58,6 +68,7 @@ BarMate works on its own. If you have the others, they find each other.
 - Lime, juice, cream and sugar from MenuMate's stock appear on the shelf with a green *MM* and are deducted when you make a drink.
 - What you are missing can go on MenuMate's shopping list.
 - From MenuMate 0.44.0 every dish has a *What goes with it?* button. It suggests bottles from your bar, and the one you choose is taken out of stock. Locked bottles are never suggested.
+- From MenuMate 0.45.0 *See offers* shows this week's nearby leaflet offers on what the bar or the party is missing.
 - **Optional:** suggest something to drink with today's dish. It is off by default, and it only suggests something you have in stock.
 
 **[RoomMate](https://github.com/Sipper2901/RoomMate)**

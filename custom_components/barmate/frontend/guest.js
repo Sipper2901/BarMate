@@ -1,5 +1,6 @@
 // Gæstens side: se, hvad der kan laves, og bestil. Ingen adgang til resten af Home Assistant.
 import { drink, esc } from "./art.js";
+import { season, garland, falling, SEASON_CSS } from "./season.js";
 const $ = (id) => document.getElementById(id), URL_ = `${location.pathname.replace(/\/$/, "")}/menu`, KEY = "barmate-guest";
 const T = {
   da: { hello: "Hvad har du lyst til?", hello2: "{x} blander. Hvad har du lyst til?", shut: "Baren er lukket lige nu. Siden åbner af sig selv, når der er skål.", gone: "Den her kode virker ikke længere. Bed om en ny i baren.", lost: "Ingen forbindelse. Prøver igen…", none: "Hylden er tom lige nu.", you: "Dit navn", all: "Alle", strong: "Med alkohol", zero: "Uden alkohol", own: "Eller skriv, hvad du har lyst til", own_ex: "Fx noget friskt og ikke for sødt", go: "Bestil {x}", go0: "Vælg en drink", wish: "dit ønske", wait: "{x} er på vej", ok: "{x} er klar. Hent den i baren!", who: "Skriv dit navn først.", busy: "Der er travlt i baren. Prøv igen om et øjeblik.", recipe: "Den kan ikke laves mere. Vælg en anden.", closed: "Baren er lige blevet lukket.", other: "Det gik ikke. Prøv igen." },
@@ -12,8 +13,12 @@ const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(me)); } catc
 const lang = () => { const own = menu?.language; return own === "da" || own === "en" ? own : /^(da|nb|nn|no|sv)/i.test(navigator.language || "") ? "da" : "en"; };
 const t = (k, x = "") => T[lang()][k].replace("{x}", () => x), title = (r) => (lang() === "da" ? r.name : r.en || r.name);
 const things = (r) => Object.values(r.has).map((n) => n[lang() === "da" ? 0 : 1]).join(", ");
+document.head.append(Object.assign(document.createElement("style"), { textContent: SEASON_CSS }));
+let dressed = "";
+function dress() { const { key } = season(new Date(), [], menu.season || "off", menu.special); if (key === dressed) return; dressed = key; $("decor").innerHTML = falling(key, 9); $("garland").style.backgroundImage = garland(key) || "none"; }
 const wait = (key) => { drawn = ""; $("main").innerHTML = `<p class="wait">${t(key)}</p>`; $("foot").hidden = true; };
 function draw() {
+  dress();
   document.documentElement.lang = lang(); document.title = menu.name; $("name").textContent = menu.name; $("name").hidden = false;
   $("hello").textContent = !menu.open ? "" : menu.keeper ? t("hello2", menu.keeper) : t("hello");
   // Klar vises i 20 minutter. En bestilling, baren har slettet, forsvinder bare.
