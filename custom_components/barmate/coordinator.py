@@ -313,7 +313,7 @@ class BarMate:
     def _entities(self, domain: str) -> list[dict[str, str]]:
         states = self.hass.states.async_all(domain)
         return sorted(
-            ({"id": s.entity_id, "name": s.name} for s in states), key=lambda e: e["name"]
+            ({"id": s.entity_id, "name": str(s.name)} for s in states), key=lambda e: e["name"]
         )
 
     def _phones(self) -> list[dict[str, str]]:

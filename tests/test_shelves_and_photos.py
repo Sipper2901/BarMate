@@ -161,3 +161,11 @@ def test_front_and_back_are_one_bottle(monkeypatch):
     back = {"text": "13,5% 75 cl", "name": "Rioja", "kind": "red_wine", "abv": 13.5, "size_cl": 75}
     found = scan.parse(CATALOG, json.dumps({"bottles": [front, back]}))
     assert len(found) == 1
+
+
+def test_vroevl_paa_en_hylde() -> None:
+    """Noget, der ikke er et id, må ikke vælte hele sikkerhedskopien."""
+    bar = Bar(CATALOG)
+    shelf = {"id": "top", "name": "Top", "items": [["a"], {"b": 1}, None, "gin"]}
+    bar.restore({"items": [], "shelves": [shelf]})
+    assert next(s for s in bar.data["shelves"] if s["id"] == "top")["items"] == ["gin"]
