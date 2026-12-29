@@ -710,8 +710,8 @@ class BarMatePanel extends Base {
       case "codelink": return this.open({ type: "code", link: v });
       case "about": return this.open({ type: "about", id: v });
       case "drinkswith": u.sel = [v]; u.view = "drinks"; u.tab = "all"; u.tag = u.q = ""; this.closeSheet(); return this.render();
-      case "drank": { const i = this.s.bar.items.find((x) => x.id === v), whole = L.bottles(this.cat, i) - 1; if (await this.send("items", { items: [{ ...i, left: L.round(whole * i.size) }] })) { this.closeSheet(); this.toast(t("drank_ok", { n: whole }), null, 5000); } return; }
-      case "istar": { const i = this.s.bar.items.find((x) => x.id === s.id); return this.send("items", { items: [{ ...i, stars: i.stars === +v ? 0 : +v }] }); }
+      case "drank": { const i = this.s.bar.items.find((x) => x.id === v); if (!i) return this.closeSheet(); const whole = L.bottles(this.cat, i) - 1; if (await this.send("items", { items: [{ ...i, left: L.round(whole * i.size) }] })) { this.closeSheet(); this.toast(t("drank_ok", { n: whole }), null, 5000); } return; }
+      case "istar": { const i = this.s.bar.items.find((x) => x.id === s.id); if (!i) return this.closeSheet(); return this.send("items", { items: [{ ...i, stars: i.stars === +v ? 0 : +v }] }); }
       case "moving": u.moving = !u.moving; u.lift = ""; u.sel = []; return this.render();
       case "lift": u.lift = u.lift === v ? "" : v; return this.render();
       case "putby": { const rows = this.rows(), r = rows.find((x) => x.items.some((i) => i.id === v)); return this.saveRacks(S.moveItem(rows, u.lift, r.id, v)); }
