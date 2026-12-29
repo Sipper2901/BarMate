@@ -32,6 +32,7 @@ from .const import (
     STORAGE_VERSION,
 )
 from .guest import Guests
+from .undo import Undo
 from .voice import Voice
 
 _LOGGER = logging.getLogger(__name__)
@@ -71,6 +72,7 @@ class BarMate:
         self._ready: list[dict[str, Any]] | None = None
         self.guests = Guests(self)
         self.voice = Voice(self)
+        self.regrets = Undo(lambda: self.bar, ("data",))
 
     async def load(self) -> None:
         stored = await self._store.async_load()
@@ -106,6 +108,7 @@ class BarMate:
         return {row["photo"] for row in rows if row.get("photo")}
 
     async def changed(self) -> None:
+        self.regrets.seal()
         # Gæstelinket ligger ved siden af baren, så det aldrig kommer med i en sikkerhedskopi
         await self._store.async_save(
             {**self.bar.data, "guest": self.guests.save(), "open": self.open}
@@ -196,6 +199,8 @@ class BarMate:
                 backup=self.save_backup,
                 look_backup=self.look_backup,
                 use_backup=self.use_backup,
+                find=self.find,
+                undo=self.undo,
             )
         )
 
@@ -239,13 +244,57 @@ class BarMate:
         """Bestillinger, der venter, mens baren er åben."""
         orders = self.bar.orders() if self.open else []
         if not orders:
-            return []
+            return self._birthdays()
         danish, n = self.language() == "da", len(orders)
         one, many = ("drink venter", "drinks venter") if danish else ("drink", "drinks")
         text = f"{n} {one if n == 1 else many}" + ("" if danish else " waiting")
         names = list(dict.fromkeys(w["who"] for w in orders if w.get("who")))
         row = {"id": "orders", "icon": "🍸", "text": text, "note": ", ".join(names[:4])}
-        return [{**row, "level": "now", "url": "/barmate#board"}]
+        return [{**row, "level": "now", "url": "/barmate#board"}, *self._birthdays()]
+
+    def _birthdays(self) -> list[dict[str, Any]]:
+        """Er der snart fødselsdag i PostMate, så foreslår baren drinks og det, der mangler."""
+        rows, danish = [], self.language() == "da"
+        for row in mates.ask(self.hass, "birthdays").get("postmate", []):
+            if row["days"] > 3 or not (self.bar.data["items"] or self.extra):
+                continue
+            child = bool(row["age"]) and row["age"] < 18
+            guests = (0, 6) if child else (6, 0)
+            drinks = self.bar.party_drinks(*guests, 2, self.ready(), [])
+            if not drinks:
+                continue
+            names = ", ".join(self.title(recipe) for recipe, _ in drinks)
+            buy = [self.bar.kinds[kind]["da" if danish else "en"].lower()
+                   for kind, _ in self.bar.party(drinks, self.extra)["buy"]]  # fmt: skip
+            text = f"Drinks til {row['name']}: {names}" if danish else f"For {row['name']}: {names}"
+            note = ("Mangler " if danish else "Missing: ") + ", ".join(buy) if buy else ""
+            rows.append({"id": f"birthday-{row['id']}", "icon": "🎂", "text": text, "note": note,
+                         "level": "info", "url": "/barmate"})  # fmt: skip
+        return rows
+
+    def find(self) -> list[dict[str, Any]]:
+        """Flasker og drinks, til søgningen i ✨-menuen."""
+        danish, kinds = self.language() == "da", self.bar.kinds
+        rows = [
+            {"icon": "🍾", "text": i["name"], "note": kinds[i["kind"]]["da" if danish else "en"],
+             "url": "/barmate"}
+            for i in self.bar.data["items"]
+        ]  # fmt: skip
+        rows += [
+            {"icon": "🍸", "text": self.title(r), "note": "Drink", "url": "/barmate",
+             "words": " ".join(kinds[p[0]]["da" if danish else "en"] for p in r["ing"]
+                               if p[0] in kinds)}
+            for r in self.bar.recipes
+        ]  # fmt: skip
+        return rows
+
+    async def undo(self, key: Any) -> bool:
+        """Læg det, der lige blev slettet, tilbage."""
+        if not self.regrets.use(key):
+            return False
+        self.watch_low()
+        await self.changed()
+        return True
 
     def ready(self) -> list[dict[str, Any]]:
         """Drinks, der kan laves nu. Regnes kun ud igen, når noget er ændret."""

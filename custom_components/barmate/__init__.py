@@ -25,7 +25,7 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
-from . import barcode, hub, library, scan
+from . import barcode, hub, library, mates, scan
 from .bar import ALCOHOL, KEY, BarError, clean_code, load_catalog, new_id
 from .const import DOMAIN, PANEL_URL, SIGNAL, STATIC_URL
 from .coordinator import BarMate, BarMateEntry
@@ -119,7 +119,7 @@ def ws_subscribe(
         if mate := _mate(hass):
             connection.send_message(websocket_api.event_message(msg["id"], mate.public()))
 
-    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL, send)
+    mates.watch(connection, msg["id"], async_dispatcher_connect(hass, SIGNAL, send))
     connection.send_result(msg["id"])
     send()
 
@@ -316,7 +316,8 @@ async def ws_do(
         connection.send_error(msg["id"], websocket_api.ERR_UNAUTHORIZED, "admin")
         return
     try:
-        result = await {**ACTIONS, **ADMIN_ACTIONS}[action](mate, msg["data"])
+        work = {**ACTIONS, **ADMIN_ACTIONS}[action](mate, msg["data"])
+        result = await (mate.regrets.run(work) if action == "remove" else work)
     except BarError as err:
         connection.send_error(msg["id"], "bar", str(err))
     except (KeyError, TypeError, AttributeError, ValueError, vol.Invalid):
