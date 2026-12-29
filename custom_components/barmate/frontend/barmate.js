@@ -4,8 +4,8 @@ import * as A from "./art.js";
 import { translator } from "./text.js";
 import { steps, amountText, kindText } from "./steps.js";
 import { CSS, dressBar } from "./style.js";
-import { lookTitle, openLook, wear } from "./look.js";
-import { hubTitle, openHub } from "./hub.js";
+import { follow, lookTitle, openLook, wear } from "./look.js";
+import { hubTitle, offerUndo, openHub } from "./hub.js";
 import { qrSvg } from "./qr.js";
 import * as S from "./shelves.js";
 import { cleanCode, readFile, canReadQr, appScanner, scanWithApp } from "./barcode.js";
@@ -30,7 +30,7 @@ class HaBackend {
   async saveFile() { const { path } = await this.ws({ type: "auth/sign_path", path: "/api/barmate/backup" }), a = document.createElement("a"); a.href = this.el.hass.hassUrl ? this.el.hass.hassUrl(path) : path; a.download = ""; document.body.append(a); a.click(); a.remove(); }
   scan(images, one) { return this.ws({ type: "barmate/scan", images, one }).then((r) => r.items); }
   prices() { return this.ws({ type: "barmate/prices" }).then((r) => r.found); }
-  subscribe(cb) { return this.el.hass.connection.subscribeMessage(cb, { type: "barmate/subscribe" }, { resubscribe: false }); }
+  subscribe(cb) { return follow(this.el.hass.connection, cb, { type: "barmate/subscribe" }); }
   // Efter en genstart er Home Assistant klar, før BarMate er det. Derfor åbner skærmen selv baren igen.
   onReady(cb) { const c = this.el.hass.connection; c.addEventListener("ready", cb); return () => c.removeEventListener("ready", cb); }
   get admin() { return !!this.el.hass?.user?.is_admin; }
@@ -591,6 +591,8 @@ class BarMatePanel extends Base {
   // ---- handlinger ----
   toast(text, undo, time) { const e = this.$(".toast"); e.innerHTML = `<span>${esc(text)}</span>${undo ? `<button data-a="undo" data-v="${esc(undo)}">${icon("undo")} ${this.t("undo")}</button>` : ""}`; e.classList.add("on"); clearTimeout(this.tt); this.tt = setTimeout(() => e.classList.remove("on"), time || (undo ? 8000 : 3200)); }
   fail(e) { const k = `e_${{ admin: "admin", unauthorized: "admin" }[e?.code] || e?.message || "other"}`; this.toast(this.t(this.t.has(k) ? k : "e_other")); }
+  /** Slettet. I Home Assistant kan det fortrydes lidt endnu. */
+  gone(answer) { if (answer.undo && this._hass) offerUndo(this._hass, "barmate", answer.undo); else this.toast(this.t("deleted")); }
   async send(action, data) { try { return (await this.backend.do(action, data)) || {}; } catch (e) { this.fail(e); return null; } }
   click(e) { if (this.audio?.state === "suspended") this.audio.resume().catch(() => {}); const b = e.target.closest?.("[data-a]"), hold = e.target.closest?.("[data-hold]"); if (hold && !b) return this.tap(hold, e); if (e.target.classList?.contains("over")) return FORMS.includes(this.sheet?.type) ? null : this.closeSheet(); if (!b || b.tagName === "FORM" || b.disabled) return; this.act(b.dataset.a, b.dataset.v, b); }
   tap(b, e) {
@@ -631,7 +633,7 @@ class BarMatePanel extends Base {
       case "finish": return this.finish(s);
       case "undo": this.$(".toast").classList.remove("on"); if (await this.send("undo", v ? { id: v } : {})) this.toast(t("undone")); return;
       case "want": { const r = this.recipe(s.id); if (this.s.bar.wishes.some((w) => w.recipe === r.id)) return this.toast(t("wanted")); if (await this.send("wish", { wish: { text: r.name.slice(0, 140), who: "", recipe: r.id } })) this.toast(t("wanted")); return; }
-      case "recdel": if (!s.sure) { s.sure = true; return this.toast(t("del_sure")); } this.closeSheet(); if (await this.send("remove", { what: "recipes", id: s.id })) this.toast(t("deleted")); return;
+      case "recdel": if (!s.sure) { s.sure = true; return this.toast(t("del_sure")); } this.closeSheet(); { const x = await this.send("remove", { what: "recipes", id: s.id }); if (x) this.gone(x); return; }
       case "shop": { if (!this.s.links.shopping) return this.toast(t("no_list")); if (await this.send("shop", { items: v.split(",").map((k) => this.kind(k)) })) this.toast(t("on_list")); return; }
       case "mixtab": u.mixTab = v; return this.render();
       case "mine": u.mine = !!v; return this.render();
@@ -662,7 +664,7 @@ class BarMatePanel extends Base {
       case "shuffle": this.fillWheel(true); return this.render();
       case "quick": u.wishText = t(`q${v}`); this.render(); return this.shadowRoot.getElementById("wt").focus();
       case "wishadd": { const text = form.get("text").trim(); if (!text) return this.toast(t("e_name")); const ok = await this.send("wish", { wish: { who: form.get("who").trim(), text } }); if (ok) { u.wishText = u.wishWho = ""; const w = this.shadowRoot.getElementById("wt"), n = this.shadowRoot.getElementById("ww"); if (w) w.value = ""; if (n) n.value = ""; } return; }
-      case "wishdel": return this.send("remove", { what: "wishes", id: v });
+      case "wishdel": { const x = await this.send("remove", { what: "wishes", id: v }); if (x && x.undo) this.gone(x); return; }
       case "party": return this.startParty();
       case "partyn": { const [k, d] = v.split(":"); s[k] = Math.min(k === "per" ? 8 : 99, Math.max(1, s[k] + +d)); return this.drawSheet(); }
       case "partydel": s.ids = s.ids.filter((id) => id !== v); return this.drawSheet();
@@ -689,7 +691,7 @@ class BarMatePanel extends Base {
       case "boardmake": { const ids = v.split(","), w = this.s.bar.wishes.find((x) => x.id === ids[0]); if (w?.recipe) this.startGuide({ id: w.recipe, n: Math.min(24, ids.length) }); return; }
       case "person": { const p = (this.s.bar.people || []).find((x) => x.id === v); return this.open({ type: "person", id: p?.id || "", name: p?.name || "", likes: p?.likes || "" }); }
       case "personsave": { const name = form.get("name").trim(), first = !s.id; if (!name) return this.toast(t("e_name")); const r = await this.send("person", { person: { ...(s.id ? { id: s.id } : {}), name, likes: form.get("likes").trim() } }); if (!r) return; u.here ||= new Set(); if (first || form.get("here")) u.here.add(r.id); else u.here.delete(r.id); this.closeSheet(); return this.toast(t("saved")); }
-      case "persondel": if (!s.sure) { this.readPerson(s); s.sure = true; return this.drawSheet(); } if (await this.send("remove", { what: "people", id: s.id })) { this.closeSheet(); this.toast(t("deleted")); } return;
+      case "persondel": if (!s.sure) { this.readPerson(s); s.sure = true; return this.drawSheet(); } { const x = await this.send("remove", { what: "people", id: s.id }); if (x) { this.closeSheet(); this.gone(x); } return; }
       case "pstar": { const [id, n] = v.split(":"), p = this.s.bar.people.find((x) => x.id === s.id); this.readPerson(s); if (await this.send("had", { id: s.id, recipe: id, stars: p?.had[id]?.stars === +n ? 0 : +n })) this.drawSheet(); return; }
       case "who": { s.who ||= []; s.who = s.who.includes(v) ? s.who.filter((x) => x !== v) : [...s.who, v]; return this.drawSheet(); }
       case "offers": { const kinds = v.split(","); u.offersDay = L.today(); u.offers = { ...u.offers, ...Object.fromEntries(kinds.map((k) => [k, null])) }; const show = () => (this.sheet?.type === "party" ? this.drawSheet() : this.render()); show(); const r = await this.send("offers", { kinds }); u.offers = { ...u.offers, ...Object.fromEntries(kinds.map((k) => [k, r ? r.offers[k] || [] : undefined])) }; return show(); }
@@ -723,7 +725,7 @@ class BarMatePanel extends Base {
       case "addname": { const i = L.parseLine(this.cat, form.get("name")) || { name: form.get("name").trim(), kind: "other", size: 70, left: 70 }; return this.editItem(i); }
       case "item": { const i = this.items.find((x) => x.id === v); return i && this.editItem({ ...i }); }
       case "itemsave": return this.saveItem(s);
-      case "itemdel": if (!s.sure) { this.readItem(s); s.sure = true; return this.drawSheet(); } if (await this.send("remove", { what: "items", id: s.item.id })) { this.closeSheet(); this.toast(t("deleted")); } return;
+      case "itemdel": if (!s.sure) { this.readItem(s); s.sure = true; return this.drawSheet(); } { const x = await this.send("remove", { what: "items", id: s.item.id }); if (x) { this.closeSheet(); this.gone(x); } return; }
       case "mmhide": if (await this.send("settings", { settings: { exclude: [...this.s.bar.settings.exclude, v] } })) this.closeSheet(); return;
       case "foundsave": { const items = L.merge(this.s.bar.items, s.list.filter((x) => x.on).map(({ on, known, check, ...x }) => x)); if (await this.send("items", { items })) { this.closeSheet(); this.toast(t("added", { n: items.length })); } return; }
       case "prices": { if (u.pricing) return; if (!this.canScan()) return this.toast(t("e_no_ai")); u.pricing = true; this.render(); try { const n = await this.backend.prices(); this.toast(n ? t("priced", { n }) : t("priced0")); } catch (e) { this.fail(e); } u.pricing = false; return this.render(); }
