@@ -35,5 +35,23 @@
         }
       }
     }
-  ]
+  ],
+  "after": {
+    "send": [
+      {
+        "type": "barmate/do",
+        "action": "items",
+        "data": {
+          "items": [
+            {
+              "name": "Genstartet",
+              "kind": "gin",
+              "left": 70
+            }
+          ]
+        }
+      }
+    ],
+    "see": "Genstartet"
+  }
 }
