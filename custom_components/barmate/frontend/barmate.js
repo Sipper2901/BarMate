@@ -814,7 +814,7 @@ class BarMatePanel extends Base {
       try { for (const file of files) { const pic = { big: await this.fit(file, s.one ? 3 : 1), small: await this.shrink(file, 360, 0.72) }; if (this.sheet !== s) return; s.pics.push(pic); this.drawSheet(); } } catch { this.toast(this.t("e_photo")); }
     }
     else if (c === "fname") s.list[+el.dataset.n].name = el.value.trim() || s.list[+el.dataset.n].name;
-    else if (c === "fkind") { s.list[+el.dataset.n].kind = el.value; this.drawSheet(); }
+    else if (c === "fkind") { const x = s.list[+el.dataset.n], old = this.cat.kinds[x.kind], k = this.cat.kinds[el.value]; if (k.u !== old.u) { x.size = k.size; x.left = k.u === "cl" ? k.size : 1; } /* 70 cl må ikke blive til 70 lime */ if (!k.abv) delete x.abv; x.kind = el.value; this.drawSheet(); }
     else if (["dphoto", "iphoto"].includes(c) && el.files[0]) {
       try {
         const small = await this.shrink(el.files[0], 360, 0.72);
