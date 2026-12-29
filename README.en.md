@@ -171,6 +171,8 @@ There are also sensors for number of drinks, bottles, running low and value, and
 - The built-in database is an extract of [Open Food Facts](https://world.openfoodfacts.org) (data under ODbL, see [THIRD_PARTY.md](THIRD_PARTY.md)). Volunteers make it and it has mistakes, so correct what is wrong. If it doesn't know a barcode, Open Food Facts and [UPCitemdb](https://www.upcitemdb.com) are asked online. Only the digits are sent, and only when you scan.
 - The wine advice is about the type of wine and is only a guide.
 - Everything is stored locally in Home Assistant and is part of your backup.
+- Suggestions for guests are only about taste. Never use them for allergies.
+- How long an open bottle keeps its taste is an estimate. Smell and taste it before you use it.
 - The recipes are in [`catalog.json`](custom_components/barmate/frontend/catalog.json). New ones are welcome.
 
 BarMate is for adults of legal drinking age. Standard drinks are an estimate and must never be used to judge whether you can drive.
