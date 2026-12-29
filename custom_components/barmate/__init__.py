@@ -25,11 +25,11 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
-from . import barcode, library, scan
+from . import barcode, hub, library, scan
 from .bar import ALCOHOL, KEY, BarError, clean_code, load_catalog, new_id
 from .const import DOMAIN, PANEL_URL, SIGNAL, STATIC_URL
 from .coordinator import BarMate, BarMateEntry
-from .guest import GuestMenu, GuestPage
+from .guest import GuestMenu, GuestPage, ScreenData, ScreenPage
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = ["sensor", "switch"]
@@ -45,7 +45,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.data[DOMAIN] = {"url": f"{url}/barmate.js"}
     for command in (ws_subscribe, ws_do, ws_photo, ws_scan, ws_prices):
         websocket_api.async_register_command(hass, command)
-    for view in (BackupView, GuestPage, GuestMenu):
+    for view in (BackupView, GuestPage, GuestMenu, ScreenPage, ScreenData):
         hass.http.register_view(view())
     _register_services(hass)
     return True
@@ -55,6 +55,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BarMateEntry) -> bool:
     catalog = await hass.async_add_executor_job(load_catalog)
     mate = entry.runtime_data = BarMate(hass, entry, catalog)
     await mate.load()
+    await hub.attach(hass, entry)
     url = hass.data[DOMAIN]["url"]
     await panel_custom.async_register_panel(
         hass,
@@ -236,6 +237,18 @@ async def _guest(mate: BarMate, data: dict[str, Any]) -> None:
     await mate.guests.change(bool(data["on"]), bool(data.get("renew")))
 
 
+async def _tasting(mate: BarMate, data: dict[str, Any]) -> None:
+    """Start en smagning, find vinderen, eller fjern den igen."""
+    tasting = mate.guests.tasting
+    if data["do"] == "start":
+        tasting.start(data.get("name"), data["samples"], bool(data.get("blind")))
+    elif data["do"] == "stop":
+        tasting.stop()
+    else:
+        tasting.clear()
+    await mate.changed()
+
+
 async def _restore(mate: BarMate, data: dict[str, Any]) -> Any:
     """Erstat alt, eller tilføj kun det, der mangler."""
     if data.get("add"):
@@ -272,6 +285,7 @@ ACTIONS: dict[str, Action] = {
     "shop": _shop,
     "open": _open,
     "refresh": _refresh,
+    "tasting": _tasting,
 }
 # Alle i huset må bruge baren. Kun administratorer må ændre opsætningen eller rydde den.
 ADMIN_ACTIONS: dict[str, Action] = {

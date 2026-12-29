@@ -23,6 +23,10 @@
 
 🍹 **114 drinks, alcohol-free ones too.** See what you can make now and what is only one thing short. If a bottle is missing, it suggests something else from the shelf.
 
+📺 **Party screen.** Show on the TV whose drink is ready, who is waiting and a code guests can order with. It opens in a browser and uses the guest menu's link.
+
+⭐ **Tasting.** Guests give stars from their own phones, blind if you like, and the night gets a winner. The scores are hidden until you finish.
+
 📝 **Your own drinks.** Write a recipe, edit it later, or make your own version of one of the 114. Send it to a friend as text or a QR code.
 
 🫗 **Step by step.** Amounts in cl, a shake timer and scaling for more glasses. Afterwards what you used comes out of stock, and you can undo it.
@@ -89,6 +93,17 @@ BarMate works on its own. If you have the others, they find each other.
 **[RoomMate](https://github.com/Sipper2901/RoomMate)**
 
 - Give the switch *BarMate Bar* an area and place it in the 3D home. Turning it on opens the bar and starts the scene you have chosen.
+
+## ✨ All Mate apps in one
+
+Tap ✨ at the top. The menu is the same in all seven apps and only shows what your apps can use.
+
+- ☀️ **Today.** The most important things from every app in one place. In the evening it also shows what is open or on before you go to bed.
+- 📷 **Scan anything.** Take a photo of a receipt, a bottle, a filament spool, a parcel message or a rating plate, and the right app opens with the fields filled in. It needs an AI that can read photos. The photo is only sent to the one you have chosen in Home Assistant.
+- 🎉 **Guests** and 🧳 **We're going away.** One tap gets every app ready for your guests, or puts the home on pause until you are back.
+- 💰 **Saved.** What the apps have saved you this month and this year. Estimates are marked.
+- 🔔 **Notifications.** Quiet at night, wait until I'm home, and several messages gathered into one. Smoke, water, timers and other urgent things always get through.
+- 🚀 **Get started.** See what the app has found in your Home Assistant and set it up with one tap.
 
 ## Together with the other Mate apps
 
