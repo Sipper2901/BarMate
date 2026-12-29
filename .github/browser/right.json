@@ -1,0 +1,39 @@
+{
+  "states": {
+    "person.anna": {"state": "$[home|not_home]", "attributes": {"friendly_name": "Anna"}}
+  },
+  "first": [
+    {"action": "open", "data": {"open": true}},
+    {"action": "settings", "data": {"settings": {"voice": true}}}
+  ],
+  "calls": [
+    {"action": "items", "data": {"items": [{"name": "$[Gordon's|Bombay|Tanqueray]", "kind": "gin", "left": 70, "price": 150}, {"name": "Tonic", "kind": "tonic", "left": 100}]}},
+    {"action": "items", "data": {"items": [{"id": "$items", "name": "Rettet", "kind": "gin", "left": "$n", "size": 70, "code": "5000289020701"}]}},
+    {"action": "remove", "data": {"what": "items", "id": "$items"}},
+    {"action": "remove", "data": {"what": "wishes", "id": "$wishes"}},
+    {"action": "remove", "data": {"what": "people", "id": "$people"}},
+    {"action": "remove", "data": {"what": "recipes", "id": "$recipes"}},
+    {"action": "recipe", "data": {"recipe": {"name": "Min egen", "glass": "high", "how": "build", "ing": [["gin", 4], ["tonic", 10, "top"]]}}},
+    {"action": "rate", "data": {"recipe": "$[gin_tonic|negroni]", "rating": {"stars": 4, "note": "God"}}},
+    {"action": "wish", "data": {"wish": {"text": "Gin & Tonic", "who": "Anna", "recipe": "gin_tonic", "order": true}}},
+    {"action": "served", "data": {"ids": ["$wishes"]}},
+    {"action": "person", "data": {"person": {"name": "$[Anna|Bo]", "likes": "surt"}}},
+    {"action": "had", "data": {"id": "$people", "recipe": "gin_tonic", "stars": 4}},
+    {"action": "make", "data": {"recipe": "gin_tonic", "servings": "$[1|2]", "used": [{"id": "$items", "amt": 4}], "who": ["$people"], "stars": 5}},
+    {"action": "undo", "data": {"id": "$log"}},
+    {"action": "undo", "data": {}},
+    {"action": "barcode", "data": {"code": "5000289020701"}},
+    {"action": "find", "data": {"text": "gin"}},
+    {"action": "shelves", "data": {"shelves": [{"name": "Øverst", "items": ["$items"]}]}},
+    {"action": "open", "data": {"open": "$n"}},
+    {"action": "tasting", "data": {"do": "start", "name": "Gin", "samples": ["A", "B"], "blind": true}},
+    {"action": "tasting", "data": {"do": "$[stop|clear]"}},
+    {"action": "guest", "data": {"on": true, "renew": true}},
+    {"service": "make_drink", "data": {"drink": "Gin & Tonic"}},
+    {"service": "use_bottle", "data": {"bottle": "$items", "cl": 4}, "answer": true},
+    {"service": "put_back", "data": {"log": "$log"}, "answer": true},
+    {"service": "pair_food", "data": {"dish": "Bøf med pommes"}, "answer": true},
+    {"service": "plan_party", "data": {"guests": 4}, "answer": true},
+    {"service": "spin_wheel", "data": {}, "answer": true}
+  ]
+}
