@@ -384,3 +384,28 @@ async def test_planlaeg_fest(hass) -> None:
     again = await ask(guests=6, without=[plan["drinks"][0]["id"]])
     assert plan["drinks"][0]["id"] not in [d["id"] for d in again["drinks"]]
     assert await ask(guests=0) == {"drinks": [], "shopping": [], "ice_kg": 0}
+
+
+async def test_med_i_den_samlede_backup(hass, entry, tmp_path) -> None:
+    """Gennem ✨-menuen: lav filen, ødelæg alt, og hent det ind igen."""
+    hass.config.language = "da"
+    mate, menu = entry.runtime_data, hass.data["mates_hub"]
+    item = {"name": "Gin", "kind": "gin", "photo": "billede"}
+    mate.photos["billede"] = photo = "data:image/jpeg;base64,/9j/abc"
+    mate.bar.save_items([item], "2026-12-29")
+    before = json.loads(json.dumps(mate.bar.data))
+    assert (await menu.backup())["apps"] == ["BarMate"]
+    mate.bar.clear()
+    mate.photos = {"andet": "data:text/html,<script>"}
+    seen = await menu.look(menu.made[0])
+    assert seen["apps"][0]["state"] == "ok" and "1 " in seen["apps"][0]["text"]
+    assert len(await menu.restore(["barmate"], True)) == 2
+    assert json.loads(json.dumps(mate.bar.data)) == before and before["items"]
+    assert mate.photos == {"billede": photo}
+
+
+async def test_det_der_er_galt_staar_under_reparationer(hass, entry) -> None:
+    mate = entry.runtime_data
+    assert mate.problems() == {}
+    mate.settings.update(phones=["mobile_app_væk"], ai="ai_task.væk")
+    assert set(mate.problems()) == {"phone:mobile_app_væk", "ai:ai_task.væk"}

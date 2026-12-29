@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import random
 from collections.abc import Callable, Mapping
+from pathlib import Path
 from typing import Any
 
 import voluptuous as vol
@@ -18,7 +19,7 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import hub, mates, post
+from . import copies, hub, mates, post, problems
 from .bar import SIZE, Bar, BarError, from_menumate, match_offers, menumate_change, norm
 from .const import (
     DOMAIN,
@@ -37,8 +38,17 @@ _LOGGER = logging.getLogger(__name__)
 MENUMATE = "menumate"
 MAX_PHOTO = 160_000
 MAX_PHOTOS = 700
+BACKUP = 1  # udgaven af indholdet i den samlede backup
 
 type BarMateEntry = ConfigEntry[BarMate]
+
+
+def _photo(image: Any) -> bool:
+    return (
+        isinstance(image, str)
+        and len(image) <= MAX_PHOTO
+        and image.startswith("data:image/jpeg;base64,/9j/")
+    )
 
 
 class BarMate:
@@ -83,6 +93,12 @@ class BarMate:
         self.entry.async_on_unload(self._forget_pantry)
         self.voice.listen()
         self.entry.async_on_unload(self.voice.stop)
+        problems.Problems(self.hass, self.entry, self.problems)
+
+    def problems(self) -> problems.Found:
+        """Det, der er galt lige nu, til Reparationer."""
+        out = problems.phones(self.hass, self.settings["phones"])
+        return out | problems.entity(self.hass, "ai", "AI", self.settings["ai"])
 
     def _used_photos(self) -> set[str]:
         data = self.bar.data
@@ -177,6 +193,9 @@ class BarMate:
                 party=self.party,
                 setup=self.setup,
                 use_setup=self.use_setup,
+                backup=self.save_backup,
+                look_backup=self.look_backup,
+                use_backup=self.use_backup,
             )
         )
 
@@ -553,8 +572,38 @@ class BarMate:
             "photos": {key: photo for key, photo in self.photos.items() if key in used},
         }
 
+    async def save_backup(self) -> Path:
+        """Til den samlede backup af alle Mate-apps."""
+        return await copies.save(self.hass, DOMAIN, BACKUP, self.backup())
+
+    async def look_backup(self, path: Path) -> str:
+        new, _ = await self._open_backup(path)
+        items, drinks = len(new.data["items"]), len(new.data["recipes"])
+        if self.language() == "da":
+            return f"{items} flasker og varer, {drinks} egne drinks"
+        return f"{items} bottles and items, {drinks} own drinks"
+
+    async def _open_backup(self, path: Path) -> tuple[Bar, dict[str, str]]:
+        """Baren og de fotos, der er rigtige billeder."""
+        data = await copies.load(self.hass, path, DOMAIN, BACKUP)
+        new = Bar(self.catalog, None)
+        try:
+            new.restore(data["bar"])
+            photos = {str(k): p for k, p in (data.get("photos") or {}).items() if _photo(p)}
+        except (AttributeError, LookupError, OverflowError, TypeError, ValueError) as err:
+            raise copies.CopyError("backup") from err
+        return new, dict(list(photos.items())[:MAX_PHOTOS])
+
+    async def use_backup(self, path: Path) -> bool:
+        self.bar, self.photos = await self._open_backup(path)
+        await self._photo_store.async_save(self.photos)
+        self.voice.listen()
+        self.watch_low()
+        await self.changed()
+        return True
+
     async def save_photo(self, key: str, image: str) -> None:
-        if len(image) > MAX_PHOTO or not image.startswith("data:image/jpeg;base64,/9j/"):
+        if not _photo(image):
             raise BarError("photo")
         if len(self.photos) >= MAX_PHOTOS:  # ryd op efter slettede flasker, før der siges nej
             used = self._used_photos()
