@@ -222,3 +222,10 @@ test("ingen ingrediens forsvinder fra trinene, uanset hvordan drinken laves", ()
   for (const how of L.METHODS) for (const role of L.ROLES.filter((r) => r !== "opt")) { const r = { ...L.cleanRecipe(cat, { name: "x", how, ing: [["gin", 4], ["campari", 2, role]] }) }; assert.ok(steps(t, cat, r, L.plan(cat, full, r).lines, () => "").some((s) => /campari/i.test(s.text)), `${how} ${role}`); }
   for (const [p, list] of [["gl", L.GLASSES], ["how", L.METHODS], ["ro", L.ROLES], ["un", L.UNITS], ["t", L.MARKS]]) for (const x of list) assert.ok(t.has(`${p}_${x}`), `${p}_${x}`);
 });
+
+test("festskærmen har alle tekster på begge sprog", () => {
+  const src = fs.readFileSync(new URL("../custom_components/barmate/frontend/screen.js", import.meta.url), "utf8"), T = new Function(`return ${src.match(/const T = (\{[\s\S]*?\n\});/)[1]}`)();
+  assert.deepEqual(Object.keys(T.da), Object.keys(T.en)); for (const [, k] of src.matchAll(/\b(?:t|wait)\("([a-z0-9]+)"/g)) assert.ok(T.da[k] && T.en[k], k);
+  const js = fs.readFileSync(new URL("../custom_components/barmate/frontend/barmate.js", import.meta.url), "utf8"), t = translator("da");
+  for (const [, k] of js.matchAll(/\bt\("([a-z0-9_]+)"/g)) assert.ok(t.has(k), k);
+});

@@ -20,6 +20,7 @@ from homeassistant.util import dt as dt_util
 
 from .bar import BarError, new_id, norm
 from .const import DOMAIN
+from .tasting import Tasting
 
 if TYPE_CHECKING:
     from .coordinator import BarMate
@@ -28,6 +29,8 @@ URL = "/api/barmate/guest"
 MAX_BODY = 2000
 MAX_WAITING = 40  # så mange bestillinger kan der ligge på én gang
 PER_MINUTE = 15
+VOTES_PER_MINUTE = 200
+SHOWN = 10 * 60  # så længe står en færdig drink på festskærmen, i sekunder
 HEADERS = {
     "Cache-Control": "no-store",
     "Referrer-Policy": "no-referrer",
@@ -48,7 +51,10 @@ class Guests:
         self.token = ""
         self.done: deque[str] = deque(maxlen=100)  # klar, så gæsten kan få det at vide
         self.had: dict[str, str] = {}  # bestilling med alkohol -> navn, siden baren blev åbnet
+        self.calls: deque[dict[str, Any]] = deque(maxlen=12)  # klar nu, til festskærmen
+        self.tasting = Tasting()
         self._recent: deque[float] = deque(maxlen=PER_MINUTE)
+        self._votes: deque[float] = deque(maxlen=VOTES_PER_MINUTE)
 
     def load(self, data: Any) -> None:
         if isinstance(data, dict) and isinstance(token := data.get("token"), str):
@@ -56,9 +62,10 @@ class Guests:
             self.on = bool(data.get("on")) and bool(self.token)
             had = data.get("had")
             self.had = {str(k): str(v) for k, v in had.items()} if isinstance(had, dict) else {}
+            self.tasting.load(data.get("tasting"))
 
     def save(self) -> dict[str, Any]:
-        return {"on": self.on, "token": self.token, "had": self.had}
+        return {"on": self.on, "token": self.token, "had": self.had, "tasting": self.tasting.data}
 
     async def change(self, on: bool, renew: bool) -> None:
         if on and (renew or not self.token):
@@ -120,7 +127,46 @@ class Guests:
             "drinks": drinks,
             "waiting": [w["id"] for w in mate.bar.orders()],
             "done": list(self.done),
+            "tasting": self.tasting.public(),
         }
+
+    def ready(self, rows: list[dict[str, Any]]) -> None:
+        """Bestillingerne kan hentes nu."""
+        now = time.monotonic()
+        self.done.extend(row["id"] for row in rows)
+        self.calls.extend(
+            {"id": r["id"], "who": r["who"], "text": self.title(r), "at": now} for r in rows
+        )
+
+    def title(self, order: dict[str, Any]) -> str:
+        """Drinkens navn, som den hedder nu. Et ønske med egne ord står, som det blev skrevet."""
+        drink = next((r for r in self.mate.bar.recipes if r["id"] == order.get("recipe")), None)
+        return self.mate.title(drink) if drink else order["text"]
+
+    def screen(self) -> dict[str, Any]:
+        """Festskærmen: hvem der venter, hvis drink er klar, og hvad der er på kortet."""
+        mate, now = self.mate, time.monotonic()
+        menu = self.menu()
+        keep = ("name", "keeper", "language", "open", "season", "special", "tasting", "drinks")
+        ready = [c for c in self.calls if now - c["at"] < SHOWN]
+        return {
+            **{k: menu[k] for k in keep},
+            "queue": [
+                {"id": w["id"], "who": w["who"], "text": self.title(w)} for w in mate.bar.orders()
+            ],
+            "ready": [
+                {**{k: c[k] for k in ("id", "who", "text")}, "new": now - c["at"] < 20}
+                for c in reversed(ready)
+            ],
+        }
+
+    async def vote(self, data: dict[str, Any]) -> None:
+        now = time.monotonic()
+        if len(self._votes) == VOTES_PER_MINUTE and now - self._votes[0] < 60:
+            raise BarError("busy")
+        self.tasting.vote(data.get("key"), data.get("vote"), data.get("stars"))
+        self._votes.append(now)
+        await self.mate.changed()
 
     async def order(self, data: Any) -> str:
         """Læg en bestilling i baren. Giver dens id, så gæsten kan se, når den er klar."""
@@ -166,6 +212,19 @@ def _guests(request: web.Request, token: str) -> Guests | None:
     return mate.guests if mate and mate.guests.knows(token) else None
 
 
+async def _page(request: web.Request, token: str, name: str) -> web.Response:
+    hass = request.app[KEY_HASS]
+    if _guests(request, token) is None:
+        return web.Response(status=404, text="404", headers=HEADERS)
+    page = await hass.async_add_executor_job(
+        (Path(__file__).parent / "frontend" / f"{name}.html").read_text, "utf-8"
+    )
+    script = hass.data[DOMAIN]["url"].replace("barmate.js", f"{name}.js")
+    return web.Response(
+        text=page.replace("{{script}}", script), content_type="text/html", headers=HEADERS
+    )
+
+
 class GuestPage(HomeAssistantView):
     """Selve siden."""
 
@@ -174,16 +233,29 @@ class GuestPage(HomeAssistantView):
     requires_auth = False
 
     async def get(self, request: web.Request, token: str) -> web.Response:
-        hass = request.app[KEY_HASS]
-        if _guests(request, token) is None:
-            return web.Response(status=404, text="404", headers=HEADERS)
-        page = await hass.async_add_executor_job(
-            (Path(__file__).parent / "frontend" / "guest.html").read_text, "utf-8"
-        )
-        script = hass.data[DOMAIN]["url"].replace("barmate.js", "guest.js")
-        return web.Response(
-            text=page.replace("{{script}}", script), content_type="text/html", headers=HEADERS
-        )
+        return await _page(request, token, "guest")
+
+
+class ScreenPage(HomeAssistantView):
+    """Festskærmen til et TV. Den bruger gæsternes link og kan kun kigge."""
+
+    url = URL + "/{token}/screen"
+    name = "api:barmate:guest:screen"
+    requires_auth = False
+
+    async def get(self, request: web.Request, token: str) -> web.Response:
+        return await _page(request, token, "screen")
+
+
+class ScreenData(HomeAssistantView):
+    url = URL + "/{token}/screen/data"
+    name = "api:barmate:guest:screen:data"
+    requires_auth = False
+
+    async def get(self, request: web.Request, token: str) -> web.Response:
+        if (guests := _guests(request, token)) is None:
+            return self.json_message("unknown", 404)
+        return self.json(guests.screen(), headers={"Cache-Control": "no-store"})
 
 
 class GuestMenu(HomeAssistantView):
@@ -204,7 +276,11 @@ class GuestMenu(HomeAssistantView):
         if request.content_length is None or request.content_length > MAX_BODY:
             return self.json_message("text", 413)
         try:
-            return self.json({"id": await guests.order(await request.json())})
+            data = await request.json()
+            if isinstance(data, dict) and "vote" in data:
+                await guests.vote(data)
+                return self.json({})
+            return self.json({"id": await guests.order(data)})
         except BarError as err:
             return self.json_message(str(err), 429 if str(err) == "busy" else 400)
         except ValueError:

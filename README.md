@@ -23,6 +23,10 @@
 
 🍹 **114 drinks, også uden alkohol.** Se dem, der kan laves nu, og dem, hvor der kun mangler én ting. Mangler en flaske, foreslår den noget andet fra hylden.
 
+📺 **Festskærm.** Vis på TV'et, hvis drink er klar, hvem der venter, og en kode, gæsterne kan bestille med. Den åbnes i en browser og bruger gæstemenuens link.
+
+⭐ **Smagning.** Gæsterne giver stjerner fra deres egen telefon, også som blindsmagning, og aftenen får en vinder. Stillingen er skjult, til I slutter.
+
 📝 **Egne drinks.** Skriv din egen opskrift, ret den bagefter, eller lav din egen udgave af en af de 114. Send den til en ven som tekst eller QR-kode.
 
 🫗 **Trin for trin.** Mål i cl, tid på rystningen og mængder til flere glas. Bagefter trækkes det brugte fra lageret, og du kan fortryde.
@@ -89,6 +93,17 @@ BarMate virker alene. Har du de andre, finder de selv hinanden.
 **[RoomMate](https://github.com/Sipper2901/RoomMate)**
 
 - Giv kontakten *BarMate Bar* et område, og sæt den ind i 3D-huset. Når du tænder den, åbner baren og starter den scene, du har valgt.
+
+## ✨ Alle Mate-apps under ét
+
+Tryk på ✨ øverst. Menuen er den samme i alle syv apps og viser kun det, dine apps kan bruge.
+
+- ☀️ **I dag.** Det vigtigste fra alle apps ét sted. Om aftenen viser den også, hvad der er åbent eller tændt, før I går i seng.
+- 📷 **Scan hvad som helst.** Tag et billede af en kvittering, en flaske, en rulle filament, en pakkebesked eller et typeskilt, så åbner den rigtige app med felterne udfyldt. Det kræver en AI, der kan se billeder. Billedet sendes kun til den, du har valgt i Home Assistant.
+- 🎉 **Gæster** og 🧳 **Vi rejser.** Ét tryk gør alle apps klar til gæsterne eller sætter hjemmet på pause, til I er hjemme igen.
+- 💰 **Sparet.** Hvad apps'ene har sparet dig for denne måned og i år. Skøn er markeret.
+- 🔔 **Beskeder.** Ro om natten, vent til jeg er hjemme, og flere beskeder samlet til én. Røg, vand, ure og andet, der haster, kommer altid igennem.
+- 🚀 **Kom i gang.** Se, hvad appen selv har fundet i dit Home Assistant, og sæt det op med ét tryk.
 
 ## Sammen med de andre Mate-apps
 
