@@ -170,7 +170,7 @@ class BarMate:
     async def _shop_low(self, names: list[str]) -> None:
         try:
             await self.shop(names)
-        except (BarError, HomeAssistantError, vol.Invalid) as err:
+        except Exception as err:  # listen kan være en andens integration
             _LOGGER.warning("Kunne ikke skrive på indkøbslisten: %s", err)
 
     @callback
@@ -444,7 +444,7 @@ class BarMate:
                 await self.hass.services.async_call(
                     MENUMATE, "update_pantry_item", change, blocking=True
                 )
-            except (HomeAssistantError, vol.Invalid):
+            except Exception:
                 failed = True  # drinken er lavet, selv om MenuMate ikke svarer
         self.hass.bus.async_fire(
             EVENT_DRINK_MADE, {"recipe": recipe, "name": drink["name"], "servings": servings}

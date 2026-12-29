@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import Any
 
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 
 from . import library
 from .bar import FACTS, BarError, clean_code, guess, norm
@@ -254,7 +253,7 @@ async def prices(
             entity_id=entity_id,
             instructions=PRICES.format(currency=hass.config.currency, lines=lines),
         )
-    except HomeAssistantError as err:
+    except Exception as err:  # AI'en er en andens
         raise ScanError("ai") from err
     return parse_prices(items, result.data)
 
@@ -296,7 +295,10 @@ async def read(
     photos, entry = ONE if one else MANY
     kinds = "; ".join(f"{key} = {kind['en']}" for key, kind in catalog["kinds"].items())
     try:
-        await hass.async_add_executor_job(write)
+        try:
+            await hass.async_add_executor_job(write)
+        except OSError as err:
+            raise ScanError("media") from err
         result = await ai_task.async_generate_data(
             hass,
             task_name="BarMate bottles",
@@ -316,9 +318,9 @@ async def read(
                 for file in files
             ],
         )
-    except OSError as err:
-        raise ScanError("media") from err
-    except HomeAssistantError as err:
+    except ScanError:
+        raise
+    except Exception as err:  # AI'en er en andens, og en timeout ligner en fejl på disken
         raise ScanError("ai") from err
     finally:
         await hass.async_add_executor_job(clean)
