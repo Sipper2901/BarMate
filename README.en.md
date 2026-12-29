@@ -159,6 +159,7 @@ There are also sensors for number of drinks, bottles, running low and value, and
 
 ## Good to know
 
+- **Diagnostics:** if something is wrong, open *Settings → Devices & services → BarMate → ⋮ → Download diagnostics*. The file shows how the app is set up, but no names, addresses, notes or codes.
 - Wishes, food suggestions and the bartender's taste are fixed rules, not AI. They won't always hit the mark.
 - Everyone in the home can use the bar. Only administrators can change settings or empty it.
 - The built-in database is an extract of [Open Food Facts](https://world.openfoodfacts.org) (data under ODbL, see [THIRD_PARTY.md](THIRD_PARTY.md)). Volunteers make it and it has mistakes, so correct what is wrong. If it doesn't know a barcode, Open Food Facts and [UPCitemdb](https://www.upcitemdb.com) are asked online. Only the digits are sent, and only when you scan.

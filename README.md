@@ -159,6 +159,7 @@ Der er også sensorer for antal drinks, flasker, næsten tomme og værdi, og hæ
 
 ## Godt at vide
 
+- **Fejlrapport:** driller noget, så åbn *Indstillinger → Enheder & tjenester → BarMate → ⋮ → Download diagnostik*. Filen viser, hvordan appen er sat op, men ingen navne, adresser, noter eller koder.
 - Ønsker, madforslag og bartenderens smag er faste regler og ikke AI. De rammer ikke altid.
 - Alle i huset kan bruge baren. Kun administratorer kan ændre indstillinger og tømme den.
 - Den indbyggede database er et uddrag af [Open Food Facts](https://world.openfoodfacts.org) (data under ODbL, se [THIRD_PARTY.md](THIRD_PARTY.md)). Den er lavet af frivillige og har også fejl, så ret det, der ikke passer. Kender den ikke en stregkode, spørges Open Food Facts og [UPCitemdb](https://www.upcitemdb.com) på nettet. Kun tallene sendes, og kun når du selv scanner.

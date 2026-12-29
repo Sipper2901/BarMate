@@ -1,0 +1,39 @@
+{
+  "setup": {
+    "name": "Baren"
+  },
+  "fill": [
+    {
+      "type": "barmate/do",
+      "action": "items",
+      "data": {
+        "items": [
+          {
+            "name": "Tanqueray <b>",
+            "kind": "gin",
+            "left": 50
+          },
+          {
+            "name": "Absolut",
+            "kind": "vodka",
+            "left": 70
+          },
+          {
+            "name": "Tonic",
+            "kind": "tonic",
+            "left": 200
+          }
+        ]
+      }
+    },
+    {
+      "type": "barmate/do",
+      "action": "wish",
+      "data": {
+        "wish": {
+          "text": "Noget \"friskt\""
+        }
+      }
+    }
+  ]
+}
