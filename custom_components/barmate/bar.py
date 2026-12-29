@@ -343,11 +343,9 @@ class Bar:
             if key not in self.catalog["shelves"] and not name:
                 continue
             items = row.get("items")
-            ids = [
-                i
-                for i in dict.fromkeys(items if isinstance(items, list) else [])
-                if isinstance(i, str) and 0 < len(i) <= 120 and i not in placed
-            ][: MAX_ITEMS * 2]
+            texts = [i for i in items if isinstance(i, str)] if isinstance(items, list) else []
+            ids = [i for i in dict.fromkeys(texts) if 0 < len(i) <= 120 and i not in placed]
+            ids = ids[: MAX_ITEMS * 2]
             placed.update(ids)
             out[key] = {"id": key, "items": ids, **({"name": name} if name else {})}
             if len(out) >= MAX_SHELVES:
