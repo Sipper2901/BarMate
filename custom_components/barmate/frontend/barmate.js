@@ -62,9 +62,11 @@ class Base extends HTMLElement {
     this.stop(); const run = (this.run = {}); // en ny start afløser altid den gamle, så der kun er én forbindelse
     try {
       this.cat = await loadCatalog(); if (this.run !== run) return;
+      // Lyt først: går forbindelsen, mens der ventes på svar, kommer der hverken svar eller fejl
+      this.unready = this.backend.onReady?.(() => this.start());
       const un = await this.backend.subscribe((s) => { if (this.run !== run) return; const old = this.s; this.s = s; this.wantPhotos(); this.render(); if (old) this.arrived?.(old.bar.wishes); else this._parcel?.(); });
       if (this.run !== run) return void Promise.resolve(un()).catch(() => {});
-      this.unsub = un; this.unready = this.backend.onReady?.(() => this.start());
+      this.unsub = un;
     } catch { if (this.run !== run) return; if (!this.s) this.waiting(); this.retry = setTimeout(() => this.start(), 4000); }
   }
   waiting() {}

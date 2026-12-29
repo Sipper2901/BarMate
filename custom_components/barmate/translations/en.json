@@ -153,5 +153,15 @@
     "empty": {
       "message": "That bottle is empty."
     }
+  },
+  "issues": {
+    "phone": {
+      "title": "BarMate can't send to {phone}",
+      "description": "The phone \"{phone}\" is chosen in BarMate, but it no longer exists in Home Assistant, so its notifications aren't sent. Open the Home Assistant app on the phone, or choose another phone in BarMate's settings."
+    },
+    "ai": {
+      "title": "BarMate is missing its AI",
+      "description": "{entity} is chosen as the AI in BarMate, but it no longer exists. Choose another one in BarMate's settings."
+    }
   }
 }
