@@ -5,6 +5,7 @@ import { translator } from "./text.js";
 import { steps, amountText, kindText } from "./steps.js";
 import { CSS, dressBar } from "./style.js";
 import { lookTitle, openLook, wear } from "./look.js";
+import { hubTitle, openHub } from "./hub.js";
 import { qrSvg } from "./qr.js";
 import * as S from "./shelves.js";
 import { cleanCode, readFile, canReadQr, appScanner, scanWithApp } from "./barcode.js";
@@ -12,7 +13,7 @@ import { SEASONS, DAYS, HATS, season, seasonal, garland, falling, stand } from "
 const { esc, icon } = A, CSS_escape = (s) => String(s).replace(/["\\]/g, "\\$&");
 const VIEWS = ["bar", "drinks", "mix", "wheel", "wishes", "stock"], VIEW_ICON = { bar: "bar", drinks: "drinks", mix: "mix", wheel: "wheel", wishes: "wish", stock: "stock" };
 const ALCOHOL = ["spirit", "liqueur", "wine"], SHELVES = [["bottles", ALCOHOL], ["mixers", ["mixer"]], ["fresh", ["fresh"]]], CAP = 40;
-const ONCE = ["itemsave", "itemdel", "foundsave", "pastego", "mixsave", "wishadd", "wishdel", "finish", "one", "tick", "recdel", "shop", "want", "setsave", "undo", "mmhide", "wipe", "open", "settings", "sign", "partyshop", "gueston", "guestoff", "guestnew", "served", "personsave", "persondel", "pstar", "keepersave", "recipesave", "codefind", "gmdel", "gmax", "putby", "putend", "rackup", "rackdown", "racksave", "rackdel", "drank", "istar"], FORMS = ["guide", "item", "paste", "settings", "savemix", "found", "party", "person", "keeper", "recipe", "getrecipe", "code", "photos", "rack"];
+const ONCE = ["itemsave", "itemdel", "foundsave", "pastego", "mixsave", "wishadd", "wishdel", "finish", "one", "tick", "recdel", "shop", "want", "setsave", "undo", "mmhide", "wipe", "open", "settings", "sign", "partyshop", "gueston", "guestoff", "guestnew", "served", "personsave", "persondel", "pstar", "keepersave", "recipesave", "codefind", "gmdel", "gmax", "putby", "putend", "tastego", "tasteend", "tasteoff", "rackup", "rackdown", "racksave", "rackdel", "drank", "istar"], FORMS = ["guide", "item", "paste", "settings", "savemix", "found", "party", "person", "keeper", "recipe", "getrecipe", "code", "photos", "rack", "newtasting"];
 const ALWAYS = ["strong", "wine", "mixers", "fresh"]; // vises også tomme, så en ny bar ved, hvad der kan stå hvor
 const CATALOG = new URL("./catalog.json", import.meta.url).href;
 let catalog;
@@ -137,14 +138,14 @@ class BarMatePanel extends Base {
     if (this.u.offersDay !== L.today()) this.u.offers = undefined; // en tablet kan stå åben i ugevis
     const { t, u } = this, keep = [...this.shadowRoot.querySelectorAll("[data-keep]")].map((e) => [e.dataset.keep, e.scrollLeft, e.scrollTop]), active = this.shadowRoot.activeElement, focus = active?.id && this.main.contains(active) ? [active.id, active.selectionStart] : null, top = this.main.scrollTop;
     u.sel = u.sel.filter((id) => this.items.some((i) => i.id === id && i.left > 0));
-    this.$("header").innerHTML = `${this._hass ? `<button class="round menu" data-a="menu" aria-label="Menu">${icon("menu")}</button>` : ""}<button class="sign" data-a="sign" title="${t("bar_name")}"><span>${esc(this.s.bar.settings.name)}</span></button><button class="lamp${this.s.open ? " on" : ""}" data-a="open" aria-pressed="${this.s.open}"><i></i><span>${t(this.s.open ? "is_open" : "is_closed")}</span></button><button class="round" data-a="settings" aria-label="${t("settings")}">${icon("gear")}</button>`;
+    this.$("header").innerHTML = `${this._hass ? `<button class="round menu" data-a="menu" aria-label="Menu">${icon("menu")}</button>` : ""}<button class="sign" data-a="sign" title="${t("bar_name")}"><span>${esc(this.s.bar.settings.name)}</span></button><button class="lamp${this.s.open ? " on" : ""}" data-a="open" aria-pressed="${this.s.open}"><i></i><span>${t(this.s.open ? "is_open" : "is_closed")}</span></button>${this._hass ? `<button class="round" data-a="hub" aria-label="${esc(hubTitle(this._hass))}" title="${esc(hubTitle(this._hass))}">✨</button>` : ""}<button class="round" data-a="settings" aria-label="${t("settings")}">${icon("gear")}</button>`;
     this.decorate(); this.$(".app").classList.toggle("onboard", u.view === "board");
     this.$("nav").innerHTML = VIEWS.map((v) => `<button data-a="go" data-v="${v}" ${u.view === v ? 'aria-current="page"' : ""}>${icon(VIEW_ICON[v])}<span>${t(v)}</span>${v === "wishes" && this.s.bar.wishes.length ? `<b>${this.s.bar.wishes.length}</b>` : ""}</button>`).join("");
     this.main.className = `v-${u.view}`; this.main.innerHTML = this[u.view]();
     for (const [k, x, y] of keep) { const e = this.shadowRoot.querySelector(`main [data-keep="${k}"]`); if (e) { e.scrollLeft = x; e.scrollTop = y; } }
     if (this.lastView === u.view) this.main.scrollTop = top; this.lastView = u.view;
     if (focus) { const e = this.shadowRoot.getElementById(focus[0]); if (e) { e.focus({ preventScroll: true }); try { e.setSelectionRange(focus[1], focus[1]); } catch { /* ikke et tekstfelt */ } } }
-    if (this.sheet && !["item", "add", "found", "import", "paste", "settings", "savemix", "guide", "party", "person", "keeper", "recipe", "getrecipe", "code", "photos", "saved", "rack"].includes(this.sheet.type)) this.drawSheet();
+    if (this.sheet && !["item", "add", "found", "import", "paste", "settings", "savemix", "guide", "party", "person", "keeper", "recipe", "getrecipe", "code", "photos", "saved", "rack", "newtasting"].includes(this.sheet.type)) this.drawSheet();
   }
   decorate() { const { key } = this.season(); if (this.dressed === key) return; this.dressed = key; this.$(".decor").innerHTML = falling(key, innerWidth < 600 ? 9 : 16); this.$(".garland").style.backgroundImage = garland(key) || "none"; }
   shelfItems(groups, all = false) { return this.items.filter((i) => groups.includes(this.cat.kinds[i.kind].g) && (all || i.left > 0)).sort((a, b) => this.order(a) - this.order(b) || a.name.localeCompare(b.name, this.t.lang)); }
@@ -299,7 +300,7 @@ class BarMatePanel extends Base {
   wishes() {
     const { t, u } = this, W = this.s.bar.wishes, free = W.filter((w) => !w.recipe), P = this.s.bar.people || [], here = P.filter((p) => u.here?.has(p.id) && p.likes), wants = [...free.map((w) => w.text), ...here.map((p) => p.likes)], all = wants.length > 1 ? L.suggest(this.cat, this.items, this.recipes, wants, 3).filter((x) => x.s > 0) : [];
     return `<div class="wishform"><h2>${t("wish_title")}</h2><form data-a="wishadd"><input id="ww" name="who" maxlength="30" value="${esc(u.wishWho)}" placeholder="${t("wish_who")}" aria-label="${t("wish_who")}" autocomplete="off"><input id="wt" name="text" maxlength="140" value="${esc(u.wishText)}" placeholder="${t("wish_text")}" aria-label="${t("wish_title")}" autocomplete="off"><button class="btn">${t("wish_add")}</button></form><div class="chips wrap" aria-label="${t("quick")}">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<button class="chip" data-a="quick" data-v="${n}">${t(`q${n}`)}</button>`).join("")}</div>
-      ${all.length ? `<div class="wish all"><h3>${t("together")}</h3><div class="picks">${all.map((x) => this.mini(x.r)).join("")}</div></div>` : ""}<div class="acts"><button class="btn ghost" data-a="party">${t("party")}</button>${this.s.guest ? `<button class="btn ghost" data-a="guests">${t("guests")}</button><button class="btn ghost" data-a="go" data-v="board">${t("board")}</button>` : ""}</div>
+      ${all.length ? `<div class="wish all"><h3>${t("together")}</h3><div class="picks">${all.map((x) => this.mini(x.r)).join("")}</div></div>` : ""}<div class="acts"><button class="btn ghost" data-a="party">${t("party")}</button>${this.s.guest ? `<button class="btn ghost" data-a="guests">${t("guests")}</button><button class="btn ghost" data-a="go" data-v="board">${t("board")}</button><button class="btn ghost" data-a="tasting">${t("ta")}</button>` : ""}</div>
       <div class="people"><h3>${t("people")}</h3><div class="chips wrap">${P.map((p) => `<button class="chip" data-a="person" data-v="${esc(p.id)}" aria-pressed="${!!u.here?.has(p.id)}">${esc(p.name)}</button>`).join("")}<button class="chip" data-a="person">+ ${t("person_new")}</button></div></div></div>
       <div class="wishlist">${W.length ? W.map((w) => this.wishCard(w)).join("") : `<div class="none">${this.man("idle")}<p>${t("wish_none")}</p></div>`}</div>`;
   }
@@ -423,7 +424,23 @@ class BarMatePanel extends Base {
     if (!G.on) return `<h2>${t("guests")}</h2><p>${t("g_what")}</p><div class="acts end">${admin ? `<button class="btn big" data-a="gueston">${t("g_on")}</button>` : `<p class="hint">${t("g_admin")}</p>`}</div>`;
     const links = G.links.length ? G.links : [{ kind: "internal", url: location.origin + G.path }], link = links.find((l) => l.kind === s.kind) || links.at(-1); s.url = link.url;
     return `<h2>${t("guests")}</h2>${links.length > 1 ? `<div class="seg">${links.map((l) => `<button data-a="guestlink" data-v="${l.kind}" aria-pressed="${l === link}">${t(`g_${l.kind}`)}</button>`).join("")}</div>` : ""}<div class="qrbox">${qrSvg(link.url, t("guests"))}</div><p class="hint">${t(link.kind === "internal" ? "g_wifi" : "g_any")}</p><p>${t(this.s.open ? "g_ready" : "g_shut")}</p>
-      <div class="acts end">${this.s.open ? "" : `<button class="btn big" data-a="open">${t("g_open")}</button>`}<button class="btn ghost" data-a="guestcopy">${t("g_copy")}</button>${admin ? `<button class="btn ghost" data-a="guestnew">${t(s.sure ? "g_new_sure" : "g_new")}</button><button class="btn ghost" data-a="guestoff">${t("g_off")}</button>` : ""}</div>${admin ? this.guestCard() : ""}`;
+      <div class="acts end">${this.s.open ? "" : `<button class="btn big" data-a="open">${t("g_open")}</button>`}<button class="btn ghost" data-a="tvopen">📺 ${t("tv")}</button><button class="btn ghost" data-a="tasting">⭐ ${t("ta")}</button><button class="btn ghost" data-a="guestcopy">${t("g_copy")}</button>${admin ? `<button class="btn ghost" data-a="guestnew">${t(s.sure ? "g_new_sure" : "g_new")}</button><button class="btn ghost" data-a="guestoff">${t("g_off")}</button>` : ""}</div>${admin ? this.guestCard() : ""}`;
+  }
+  // Festskærmen: samme link som gæsterne, men lavet til et TV
+  s_tv(s) {
+    const { t } = this, G = this.s.guest; if (!G?.on) return null; const url = `${(s.url || location.origin + G.path)}/screen`; s.tv = url;
+    return `<h2>${t("tv")}</h2><p>${t("tv_what")}</p><div class="qrbox">${qrSvg(url, t("tv"))}</div><p class="hint" style="overflow-wrap:anywhere;user-select:text">${esc(url)}</p><p class="hint">${t("tv_how")}</p><div class="acts end"><a class="btn big" href="${esc(url)}" target="_blank" rel="noopener">${t("tv_open")}</a><button class="btn ghost" data-a="tvcopy">${t("g_copy")}</button></div>`;
+  }
+  // ---- smagning ----
+  s_newtasting(s) {
+    const { t } = this, ready = [...this.ready()].sort((a, b) => this.rn(a).localeCompare(this.rn(b), t.lang));
+    return `<h2>${t("ta")}</h2><p>${t("ta_what")}</p><form data-a="tastego" class="form"><label>${t("ta_name")}<input id="tn" name="name" maxlength="60" autocomplete="off" placeholder="${t("ta_name_ex")}" value="${esc(s.name || "")}"></label><label>${t("ta_list")}<textarea id="tl" name="list" rows="5" required placeholder="${esc(t("ta_list_ex"))}">${esc(s.list || "")}</textarea></label>${ready.length ? `<select id="tp" data-c="tastepick" aria-label="${t("ta_pick")}"><option value="">${t("ta_pick")}</option>${ready.map((r) => `<option>${esc(this.rn(r))}</option>`).join("")}</select>` : ""}<label class="check"><input type="checkbox" name="blind" ${s.blind ? "checked" : ""}> ${t("ta_blind")}</label><div class="acts end"><button class="btn big">${t("ta_start")}</button></div></form>`;
+  }
+  s_tasting(s) {
+    const { t } = this, x = this.s.tasting, G = this.s.guest, admin = this.backend.admin; if (!x) return null;
+    const won = x.samples.filter((r) => r.won).map((r) => r.name), name = (r) => esc(r.name || t("ta_glass", { n: r.n }));
+    return `<h2>${esc(x.name || t("ta"))}</h2><p>${esc(x.done ? (won.length ? t(won.length > 1 ? "ta_share" : "ta_won", { x: this.and(won) }) : t("ta_nobody")) : t("ta_votes", { n: x.voters }))}</p>${G?.on ? "" : `<p>${t("ta_off")}</p>${admin ? `<div class="acts"><button class="btn" data-a="gueston">${t("g_on")}</button></div>` : `<p class="hint">${t("g_admin")}</p>`}`}<ul class="ings">${x.samples.map((r, n) => `<li style="display:block"><span><b>${x.done ? (r.won ? "🏆" : `${n + 1}.`) : `${r.n}.`} ${name(r)}</b>${x.done && r.votes ? ` · ★ ${this.nf(r.stars)} (${r.votes})` : ""}</span></li>`).join("")}</ul>
+      <div class="acts end">${x.done ? `<button class="btn big" data-a="tastenew">${t("ta_again")}</button><button class="btn ghost" data-a="tasteoff">${t("del")}</button>` : `<button class="btn big" data-a="tasteend">${t(s.sure ? "ta_sure" : "ta_end")}</button>${G?.on ? `<button class="btn ghost" data-a="guests">${t("ta_code")}</button>` : ""}`}</div>`;
   }
   // Hvad gæsterne må se, og hvor meget
   guestCard() {
@@ -592,6 +609,7 @@ class BarMatePanel extends Base {
       case "menu": return this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true }));
       case "go": if (v === "board" || u.view === "board") this.boardMode(v === "board"); u.view = v; this.main.scrollTop = 0; return this.render();
       case "open": return this.send("open", { open: !this.s.open });
+      case "hub": return openHub(this._hass);
       case "looks": this.closeSheet(); return openLook(this._hass, "barmate", { accent: "#ff8a1f", base: true, tones: ["", "dark", "black"] });
       case "settings": await this.send("refresh"); return this.open({ type: "settings" });
       case "close": return this.closeSheet();
@@ -653,6 +671,13 @@ class BarMatePanel extends Base {
         this.closeSheet(); return this.toast(t("on_list"));
       }
       case "guests": return this.open({ type: "guests" });
+      case "tvopen": return this.open({ type: "tv", url: s.url });
+      case "tvcopy": try { await navigator.clipboard.writeText(s.tv); this.toast(t("copied")); } catch { this.toast(s.tv, null, 12000); } return;
+      case "tasting": return this.open({ type: this.s.tasting ? "tasting" : "newtasting" });
+      case "tastenew": return this.open({ type: "newtasting" });
+      case "tastego": { const samples = String(form.get("list")).split("\n").map((x) => x.trim()).filter(Boolean); if (samples.length < 2) return this.toast(t("e_samples"), null, 5000); if (await this.send("tasting", { do: "start", name: form.get("name").trim(), samples, blind: !!form.get("blind") })) this.open({ type: "tasting" }); return; }
+      case "tasteend": if (!s.sure) { s.sure = true; return this.drawSheet(); } s.sure = false; return this.send("tasting", { do: "stop" });
+      case "tasteoff": this.closeSheet(); return this.send("tasting", { do: "clear" });
       case "gueston": return this.send("guest", { on: true });
       case "guestoff": return this.send("guest", { on: false });
       case "guestnew": if (!s.sure) { s.sure = true; return this.drawSheet(); } s.sure = false; return this.send("guest", { on: true, renew: true });
@@ -780,6 +805,7 @@ class BarMatePanel extends Base {
     else if (c === "ring") { this.readForm(s); this.drawSheet(); } else if (c === "rauto") { this.readForm(s); s.auto = el.checked; this.drawSheet(); }
     else if (c === "gmadd") { if (el.value) await this.send("settings", { settings: { guest_menu: [...(this.s.bar.settings.guest_menu || []), el.value] } }); }
     else if (["codephoto", "qrphoto"].includes(c) && el.files[0]) { const qr = c === "qrphoto", file = el.files[0]; el.value = ""; const text = await readFile(file, qr).catch(() => ""); if (this.sheet === s) return qr ? this.gotRecipe(text) : this.findCode(text); }
+    else if (c === "tastepick") { const box = this.shadowRoot.getElementById("tl"); if (el.value) box.value = `${box.value.trim() ? `${box.value.trim()}\n` : ""}${el.value}`; el.value = ""; }
     else if (c === "partyadd") { if (el.value) { s.ids = [...s.ids, el.value]; this.drawSheet(); } }
     else if (c === "prefer") { s.prefer = { ...s.prefer, [el.dataset.k]: el.value }; this.drawSheet(); }
     else if (c === "kind") { const old = this.cat.kinds[s.item.kind]; this.readItem(s); const k = this.cat.kinds[el.value]; if (s.item.size === old.size || k.u !== old.u) s.item.size = k.size; if (k.u !== old.u) { s.count = 1; s.lvl = 1; s.item.left = 1; } delete s.item.abv; s.item.kind = el.value; this.drawSheet(); }
