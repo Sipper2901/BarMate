@@ -25,7 +25,7 @@
 
 📺 **Party screen.** Show on the TV whose drink is ready, who is waiting and a code guests can order with. It opens in a browser and uses the guest menu's link.
 
-⭐ **Tasting.** Guests give stars from their own phones, blind if you like, and the night gets a winner. The scores are hidden until you finish.
+⭐ **Tasting.** Guests give stars from their own phones, blind if you like, and the night gets a winner. The scores are hidden until you finish. The results are kept, so you can find the winner again next time you shop.
 
 📝 **Your own drinks.** Write a recipe, edit it later, or make your own version of one of the 114. Send it to a friend as text or a QR code.
 

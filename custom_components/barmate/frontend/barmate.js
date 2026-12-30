@@ -436,13 +436,20 @@ class BarMatePanel extends Base {
   // ---- smagning ----
   s_newtasting(s) {
     const { t } = this, ready = [...this.ready()].sort((a, b) => this.rn(a).localeCompare(this.rn(b), t.lang));
-    return `<h2>${t("ta")}</h2><p>${t("ta_what")}</p><form data-a="tastego" class="form"><label>${t("ta_name")}<input id="tn" name="name" maxlength="60" autocomplete="off" placeholder="${t("ta_name_ex")}" value="${esc(s.name || "")}"></label><label>${t("ta_list")}<textarea id="tl" name="list" rows="5" required placeholder="${esc(t("ta_list_ex"))}">${esc(s.list || "")}</textarea></label>${ready.length ? `<select id="tp" data-c="tastepick" aria-label="${t("ta_pick")}"><option value="">${t("ta_pick")}</option>${ready.map((r) => `<option>${esc(this.rn(r))}</option>`).join("")}</select>` : ""}<label class="check"><input type="checkbox" name="blind" ${s.blind ? "checked" : ""}> ${t("ta_blind")}</label><div class="acts end"><button class="btn big">${t("ta_start")}</button></div></form>`;
+    return `<h2>${t("ta")}</h2><p>${t("ta_what")}</p><form data-a="tastego" class="form"><label>${t("ta_name")}<input id="tn" name="name" maxlength="60" autocomplete="off" placeholder="${t("ta_name_ex")}" value="${esc(s.name || "")}"></label><label>${t("ta_list")}<textarea id="tl" name="list" rows="5" required placeholder="${esc(t("ta_list_ex"))}">${esc(s.list || "")}</textarea></label>${ready.length ? `<select id="tp" data-c="tastepick" aria-label="${t("ta_pick")}"><option value="">${t("ta_pick")}</option>${ready.map((r) => `<option>${esc(this.rn(r))}</option>`).join("")}</select>` : ""}<label class="check"><input type="checkbox" name="blind" ${s.blind ? "checked" : ""}> ${t("ta_blind")}</label><div class="acts end"><button class="btn big">${t("ta_start")}</button>${this.oldTastings()}</div></form>`;
+  }
+  oldTastings() { const n = (this.s.tastings || []).length; return n ? `<button type="button" class="btn ghost" data-a="tasted">🏆 ${this.t("ta_old")} (${n})</button>` : ""; }
+  // De færdige smagninger med alles stjerner, så I kan købe vinderen igen
+  s_tasted(s) {
+    const { t } = this, rows = this.s.tastings || [], date = (d) => new Date(`${d}T12:00`).toLocaleDateString(t.lang === "da" ? "da-DK" : "en-GB", { day: "numeric", month: "long", year: "numeric" }), won = (x) => this.and(x.samples.filter((r) => r.won).map((r) => r.name));
+    return `<h2>🏆 ${t("ta_old")}</h2>${rows.length ? "" : `<p>${t("ta_old_none")}</p>`}${rows.map((x) => `<details class="old"${s.show === x.id ? " open" : ""}><summary><span><b>${esc(x.name || t("ta"))}</b> · ${esc(date(x.day))}<br>🏆 ${esc(won(x))}</span></summary><ol>${x.samples.map((r) => `<li>${esc(r.name)}${r.votes ? ` · ★ ${this.nf(r.stars)} (${r.votes})` : ""}</li>`).join("")}</ol><button class="btn ghost" data-a="tasteforget" data-v="${esc(x.id)}">${t(s.show === x.id ? "ta_forget" : "del")}</button></details>`).join("")}
+      <div class="acts end"><button class="btn big" data-a="tasting">${t("ta")}</button></div>`;
   }
   s_tasting(s) {
     const { t } = this, x = this.s.tasting, G = this.s.guest, admin = this.backend.admin; if (!x) return null;
     const won = x.samples.filter((r) => r.won).map((r) => r.name), name = (r) => esc(r.name || t("ta_glass", { n: r.n }));
     return `<h2>${esc(x.name || t("ta"))}</h2><p>${esc(x.done ? (won.length ? t(won.length > 1 ? "ta_share" : "ta_won", { x: this.and(won) }) : t("ta_nobody")) : t("ta_votes", { n: x.voters }))}</p>${G?.on ? "" : `<p>${t("ta_off")}</p>${admin ? `<div class="acts"><button class="btn" data-a="gueston">${t("g_on")}</button></div>` : `<p class="hint">${t("g_admin")}</p>`}`}<ul class="ings">${x.samples.map((r, n) => `<li style="display:block"><span><b>${x.done ? (r.won ? "🏆" : `${n + 1}.`) : `${r.n}.`} ${name(r)}</b>${x.done && r.votes ? ` · ★ ${this.nf(r.stars)} (${r.votes})` : ""}</span></li>`).join("")}</ul>
-      <div class="acts end">${x.done ? `<button class="btn big" data-a="tastenew">${t("ta_again")}</button><button class="btn ghost" data-a="tasteoff">${t("del")}</button>` : `<button class="btn big" data-a="tasteend">${t(s.sure ? "ta_sure" : "ta_end")}</button>${G?.on ? `<button class="btn ghost" data-a="guests">${t("ta_code")}</button>` : ""}`}</div>`;
+      <div class="acts end">${x.done ? `<button class="btn big" data-a="tastenew">${t("ta_again")}</button><button class="btn ghost" data-a="tasteoff">${t("ta_away")}</button>${this.oldTastings()}` : `<button class="btn big" data-a="tasteend">${t(s.sure ? "ta_sure" : "ta_end")}</button>${G?.on ? `<button class="btn ghost" data-a="guests">${t("ta_code")}</button>` : ""}`}</div>`;
   }
   // Hvad gæsterne må se, og hvor meget
   guestCard() {
@@ -683,6 +690,8 @@ class BarMatePanel extends Base {
       case "tastenew": return this.open({ type: "newtasting" });
       case "tastego": { const samples = String(form.get("list")).split("\n").map((x) => x.trim()).filter(Boolean); if (samples.length < 2) return this.toast(t("e_samples"), null, 5000); if (await this.send("tasting", { do: "start", name: form.get("name").trim(), samples, blind: !!form.get("blind") })) this.open({ type: "tasting" }); return; }
       case "tasteend": if (!s.sure) { s.sure = true; return this.drawSheet(); } s.sure = false; return this.send("tasting", { do: "stop" });
+      case "tasted": return this.open({ type: "tasted" });
+      case "tasteforget": if (s.show !== v) { s.show = v; return this.drawSheet(); } s.show = ""; return this.send("tasting", { do: "forget", id: v });
       case "tasteoff": this.closeSheet(); return this.send("tasting", { do: "clear" });
       case "gueston": return this.send("guest", { on: true });
       case "guestoff": return this.send("guest", { on: false });

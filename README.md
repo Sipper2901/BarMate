@@ -25,7 +25,7 @@
 
 📺 **Festskærm.** Vis på TV'et, hvis drink er klar, hvem der venter, og en kode, gæsterne kan bestille med. Den åbnes i en browser og bruger gæstemenuens link.
 
-⭐ **Smagning.** Gæsterne giver stjerner fra deres egen telefon, også som blindsmagning, og aftenen får en vinder. Stillingen er skjult, til I slutter.
+⭐ **Smagning.** Gæsterne giver stjerner fra deres egen telefon, også som blindsmagning, og aftenen får en vinder. Stillingen er skjult, til I slutter. Resultaterne bliver gemt, så I kan finde vinderen igen næste gang, I handler.
 
 📝 **Egne drinks.** Skriv din egen opskrift, ret den bagefter, eller lav din egen udgave af en af de 114. Send den til en ven som tekst eller QR-kode.
 

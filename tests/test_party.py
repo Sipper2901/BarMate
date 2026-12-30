@@ -1,5 +1,7 @@
 """Festskærmen, smagningen og det, BarMate giver videre til de andre apps."""
 
+from datetime import date
+
 import pytest
 from test_guest_and_voice import page  # noqa: F401
 from test_integration import entry, ws  # noqa: F401
@@ -68,6 +70,13 @@ async def test_smagning(hass, entry, ws, page):  # noqa: F811
     assert (await page.order(vote=a, stars=5, key="a" * 10))[1]["message"] == "no_tasting"
     await ws.do("open", open=True)  # en ny aften
     assert (await page.menu())["tasting"] is None
+    guests = entry.runtime_data.guests  # resultatet bliver husket
+    (old,) = guests.tasting.old
+    assert old["name"] == "Rødvin" and [s["won"] for s in old["samples"]] == [True, False]
+    assert guests.save()["tastings"] == [old] and "tastings" not in await page.menu()
+    assert (await ws.do("tasting", do="forget", id="x"))["error"]["message"] == "no_tasting"
+    await ws.do("tasting", do="forget", id=old["id"])
+    assert guests.tasting.old == []
 
 
 def test_smagningen_kan_gemmes_og_deles() -> None:
@@ -79,7 +88,20 @@ def test_smagningen_kan_gemmes_og_deles() -> None:
     again = Tasting()
     again.load(game.data)
     assert again.data == game.data
-    again.stop()
+    again.stop(date(2027, 1, 2))
+    with pytest.raises(BarError, match="no_tasting"):
+        again.stop(date(2027, 1, 3))
+    (old,) = again.old
+    assert old["day"] == "2027-01-02" and [s["stars"] for s in old["samples"]] == [4, 4]
+    third = Tasting()
+    third.load_old([old, {"id": "x"}, None, {**old, "day": "i går"}])
+    assert third.old == [old]
+    third.load_old("nej")
+    assert third.old == []
+    empty = Tasting()
+    empty.start("", ["A", "B"], False)
+    empty.stop(date(2027, 1, 2))
+    assert empty.old == []  # ingen gav stjerner
     assert [s["won"] for s in again.public()["samples"]] == [True, True]
     for wrong in (None, {}, {"id": "x"}, []):
         again.load(wrong)
