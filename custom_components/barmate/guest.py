@@ -63,9 +63,11 @@ class Guests:
             had = data.get("had")
             self.had = {str(k): str(v) for k, v in had.items()} if isinstance(had, dict) else {}
             self.tasting.load(data.get("tasting"))
+            self.tasting.load_old(data.get("tastings"))
 
     def save(self) -> dict[str, Any]:
-        return {"on": self.on, "token": self.token, "had": self.had, "tasting": self.tasting.data}
+        tasting = {"tasting": self.tasting.data, "tastings": self.tasting.old}
+        return {"on": self.on, "token": self.token, "had": self.had, **tasting}
 
     async def change(self, on: bool, renew: bool) -> None:
         if on and (renew or not self.token):

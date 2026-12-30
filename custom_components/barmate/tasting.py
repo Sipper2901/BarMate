@@ -6,6 +6,7 @@ indtil smagningen er slut. Stillingen er hemmelig så længe, så ingen lader si
 from __future__ import annotations
 
 import re
+from datetime import date
 from typing import Any
 
 from .bar import BarError, new_id
@@ -13,6 +14,7 @@ from .bar import BarError, new_id
 VOTER = re.compile(r"[a-z0-9]{8,40}\Z")
 MAX_SAMPLES = 12
 MAX_VOTERS = 80
+MAX_OLD = 50  # så mange færdige smagninger bliver husket
 
 
 def _name(value: Any, limit: int = 60) -> str:
@@ -22,6 +24,25 @@ def _name(value: Any, limit: int = 60) -> str:
 class Tasting:
     def __init__(self) -> None:
         self.data: dict[str, Any] | None = None
+        self.old: list[dict[str, Any]] = []  # de færdige, den nyeste først
+
+    def load_old(self, rows: Any) -> None:
+        self.old = []
+        for row in rows if isinstance(rows, list) else []:
+            try:
+                samples = [
+                    {
+                        "name": _name(s["name"]), "stars": float(s["stars"]),
+                        "votes": int(s["votes"]), "won": bool(s["won"]),
+                    }
+                    for s in row["samples"]
+                ]  # fmt: skip
+                keep = {"id": str(row["id"]), "name": _name(row["name"])}
+                day = date.fromisoformat(row["day"]).isoformat()
+                self.old.append({**keep, "day": day, "samples": samples})
+            except (AttributeError, KeyError, TypeError, ValueError):
+                continue
+        self.old = self.old[:MAX_OLD]
 
     def load(self, data: Any) -> None:
         """Det gemte. Er det i stykker, begynder man bare en ny."""
@@ -58,10 +79,22 @@ class Tasting:
             "votes": {},
         }
 
-    def stop(self) -> None:
-        if self.data is None:
+    def stop(self, today: date) -> None:
+        """Find vinderen, og husk resultatet. En smagning uden stjerner er ikke noget at huske."""
+        if self.data is None or self.data["done"]:
             raise BarError("no_tasting")
         self.data["done"] = True
+        rows = (self.public() or {})["samples"]
+        if any(row["votes"] for row in rows):
+            keep = ("name", "stars", "votes", "won")
+            samples = [{k: row[k] for k in keep} for row in rows]
+            head = {"id": self.data["id"], "name": self.data["name"], "day": today.isoformat()}
+            self.old = [{**head, "samples": samples}, *self.old][:MAX_OLD]
+
+    def forget(self, key: Any) -> None:
+        if all(row["id"] != key for row in self.old):
+            raise BarError("no_tasting")
+        self.old = [row for row in self.old if row["id"] != key]
 
     def clear(self) -> None:
         self.data = None

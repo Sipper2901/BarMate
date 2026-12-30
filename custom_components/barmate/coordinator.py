@@ -410,6 +410,7 @@ class BarMate:
             "open": self.open,
             "guest": self.guests.public(),
             "tasting": self.guests.tasting.public(),
+            "tastings": self.guests.tasting.old,
             "links": {
                 "menumate": self._has_menumate(),
                 "shopping": self._shopping_target() is not None,

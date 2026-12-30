@@ -243,7 +243,9 @@ async def _tasting(mate: BarMate, data: dict[str, Any]) -> None:
     if data["do"] == "start":
         tasting.start(data.get("name"), data["samples"], bool(data.get("blind")))
     elif data["do"] == "stop":
-        tasting.stop()
+        tasting.stop(dt_util.now().date())
+    elif data["do"] == "forget":
+        tasting.forget(data["id"])
     else:
         tasting.clear()
     await mate.changed()

@@ -53,6 +53,24 @@ async def run(page: Any, house: Any, base: str) -> None:
     await guest.reload()
     await guest.locator(".mine p", has_text="glas").wait_for()
     assert not await guest.locator(".water").count()
+    # En smagning får en vinder, og resultatet kan findes igen
+    await do("tasting", do="start", name="Rødvin <b>", samples=["Rioja", "Chianti"], blind=True)
+    await guest.reload()
+    await guest.locator("[data-stars], [data-star], .stars button").last.click(timeout=60000)
+    await panel.evaluate("(el) => el.s")
+    for _ in range(40):
+        if (await panel.evaluate("(el) => el.s.tasting.voters")) == 1:
+            break
+        await asyncio.sleep(0.25)
+    await do("tasting", do="stop")
+    await do("tasting", do="clear")
+    await panel.evaluate("(el) => el.open({ type: 'newtasting' })")
+    await panel.locator("[data-a=tasted]").click()
+    await panel.locator("details.old summary").click()
+    await shot("smagninger", page)
+    for _ in range(2):  # der spørges en gang
+        await panel.locator("[data-a=tasteforget]").click()
+    await panel.locator("details.old").wait_for(state="detached")
     assert not bad, bad
     await guest.context.close()
     await do("guest", on=False)
