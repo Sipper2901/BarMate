@@ -136,7 +136,8 @@ class BarMate:
             if self._told.get(key) == today:
                 continue  # fortrudt og lavet igen
             self._told[key] = today
-            same = key if item["kind"] == "other" else item["kind"]
+            alone = item["kind"] == "other" or self.bar.favorite(item)
+            same = key if alone else item["kind"]
             if same not in rows or item["left"] > rows[same]["left"]:
                 rows[same] = item
         for item in rows.values():
@@ -153,6 +154,10 @@ class BarMate:
         danish, empty = self.language() == "da", item["left"] <= 0
         text = ("er tom." if empty else "er næsten tom.") if danish else None
         text = text or ("is empty." if empty else "is running low.")
+        if self.bar.favorite(item):
+            text += (
+                " Det er en af jeres favoritter." if danish else " It is one of your favourites."
+            )
         return {
             "title": self.settings["name"],
             "message": f"{item['name']} {text}",

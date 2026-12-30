@@ -51,7 +51,7 @@
 
 💾 **Eksport og import.** Gem hele baren med fotos som en fil. Når du henter den igen, kan du tilføje kun det, du mangler, eller erstatte alt.
 
-🪫 **Når noget slipper op.** Få besked på telefonen, eller få flasken skrevet på indkøbslisten, når den er næsten tom.
+🪫 **Når noget slipper op.** Få besked på telefonen, eller få flasken skrevet på indkøbslisten, når den er næsten tom. En flaske med fire eller fem stjerner er en favorit: den siger til, også når der står en anden af samme slags, og favoritterne har deres egen knap på lageret.
 
 🛒 **Køb næste gang.** Se, hvilken flaske der giver flest nye drinks.
 
