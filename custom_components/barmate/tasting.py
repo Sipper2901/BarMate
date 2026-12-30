@@ -16,7 +16,7 @@ MAX_VOTERS = 80
 
 
 def _name(value: Any, limit: int = 60) -> str:
-    return " ".join(value.split())[:limit] if isinstance(value, str) else ""
+    return " ".join(value.split())[:limit].strip() if isinstance(value, str) else ""
 
 
 class Tasting:

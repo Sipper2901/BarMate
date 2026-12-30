@@ -34,6 +34,7 @@ test("samme madforslag som i Python", () => {
 test("en linje bliver til en flaske", () => {
   assert.deepEqual(L.parseLine(cat, "3 x Aperol 70 cl 129 kr"), { name: "Aperol", kind: "aperol", size: 70, left: 210, price: 129 });
   assert.deepEqual(L.parseLine(cat, "- absolut 40% 1 l, 25% tilbage"), { name: "Absolut", kind: "vodka", size: 100, left: 25, abv: 40 });
+  assert.equal(L.parseLine(cat, "Absolut 99% 70 cl").abv, undefined); // højst 96, som i bar.py
   assert.equal(L.parseLine(cat, "2 stk lime").left, 2); assert.equal(L.parseLine(cat, "2 x Bols Blue 70 cl, ½ tilbage").left, 105);
   assert.equal(L.parseLine(cat, "7 Up 1.5 l").kind, "lemonade"); assert.equal(L.parseLine(cat, "  "), null); assert.equal(L.parseLine(cat, "12"), null);
 });

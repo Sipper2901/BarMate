@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 MAX_ITEMS = 500
+MOST = 100_000  # så meget kan der højst stå af én ting
 MAX_CODES = 2000  # stregkoder, baren har lært
 MAX_SHELVES = 20
 MAX_LOG = 100
@@ -180,7 +181,7 @@ def match_offers(
 
 
 def _text(value: Any, limit: int, what: str, *, required: bool = True) -> str:
-    text = re.sub(r"\s+", " ", str(value or "")).strip()[:limit]
+    text = re.sub(r"\s+", " ", str(value or "")).strip()[:limit].strip()
     if required and not text:
         raise BarError(what)
     return text
@@ -304,7 +305,7 @@ class Bar:
             "name": _text(row.get("name"), 80, "name"),
             "kind": kind,
             "size": _number(row.get("size", self.kinds[kind]["size"]), 1, 1000, "size"),
-            "left": _number(row.get("left", 0), 0, 100_000, "left"),
+            "left": _number(row.get("left", 0), 0, MOST, "left"),
         }
         if row.get("price") is not None:
             item["price"] = _number(row["price"], 0, 1_000_000, "price")
@@ -434,7 +435,7 @@ class Bar:
             for use in row.get("used", [])
         ]
         return {
-            "worth": _number(row.get("worth", 0), 0, 1_000_000, "worth"),
+            "worth": _number(row.get("worth", 0), 0, 1e12, "worth"),
             "id": _key(row.get("id") or new_id(), "id"),
             "recipe": _key(row["recipe"], "recipe"),
             "servings": int(_number(row.get("servings", 1), 1, 24, "servings")),
@@ -492,7 +493,7 @@ class Bar:
                         for k, n in row["cl"].items()
                         if k in self.kinds
                     },
-                    "worth": _number(row["worth"], 0, 100_000_000, "stats"),
+                    "worth": _number(row["worth"], 0, 1e15, "stats"),
                     "months": [*months, *[0] * 12][:12],
                 }
             except (BarError, TypeError, KeyError, AttributeError, ValueError):
@@ -594,7 +595,7 @@ class Bar:
 
     def _pour(self, item: dict[str, Any], left: float, day: str) -> None:
         """Sæt mængden, og husk, hvornår den åbne flaske blev åbnet."""
-        before, item["left"] = item["left"], round(max(0, left), 2)
+        before, item["left"] = item["left"], round(min(max(0, left), MOST), 2)
         self._opened(item, before, day)
 
     def _use(self, item: dict[str, Any], taken: float, day: str) -> dict[str, Any]:
