@@ -141,6 +141,7 @@ It is off until an administrator turns it on under **Wishes → Guest menu**. Yo
 
 - Guests only see the bar's name and the drinks you can make now. They can order but not change anything.
 - You can choose which drinks are on the menu and limit the drinks with alcohol for each guest. The limit counts the name the guest types, so it is a help and not a control.
+- 💧 After every second drink with alcohol the page suggests a glass of water, which can be ordered with one tap. You choose how often, or turn it off.
 - The bar stays open if Home Assistant restarts.
 - Orders are only taken while the bar is open, at most 15 a minute.
 - The link has a long random key. **New link** makes the old code useless.

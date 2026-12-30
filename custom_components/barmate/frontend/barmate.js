@@ -449,7 +449,8 @@ class BarMatePanel extends Base {
     const { t } = this, S = this.s.bar.settings, on = (S.guest_menu || []).map((id) => this.recipe(id)).filter(Boolean), ready = this.ready(), max = S.guest_max || 0;
     const rest = this.recipes.filter((r) => !on.includes(r)).sort((a, b) => ready.includes(b) - ready.includes(a) || this.rn(a).localeCompare(this.rn(b), t.lang));
     return `<h3>${t("gm_menu")}</h3><p class="hint">${t(on.length ? "gm_some" : "gm_all")}</p>${on.length ? `<div class="picks">${on.map((r) => `<button class="mini" data-a="gmdel" data-v="${esc(r.id)}" aria-label="${t("del")}: ${esc(this.rn(r))}">${A.drink(r)}<span>${esc(this.rn(r))}${ready.includes(r) ? "" : ` (${t("missing", { x: "" }).trim().toLowerCase()})`}</span>${icon("x")}</button>`).join("")}</div>` : ""}<div class="form"><select id="gma" data-c="gmadd" aria-label="${t("gm_add")}"><option value="">${t("gm_add")}</option>${rest.map((r) => `<option value="${esc(r.id)}">${esc(this.rn(r))}${ready.includes(r) ? " ✓" : ""}</option>`).join("")}</select></div>
-      <div class="count"><span>${t("gm_max")}</span><button class="round s" data-a="gmax" data-v="-1" aria-label="${t("less")}">${icon("minus")}</button><b>${max || t("gm_free")}</b><button class="round s" data-a="gmax" data-v="1" aria-label="${t("more")}">${icon("plus")}</button></div><p class="hint">${t("gm_hint")}</p>`;
+      <div class="count"><span>${t("gm_max")}</span><button class="round s" data-a="gmax" data-v="-1" aria-label="${t("less")}">${icon("minus")}</button><b>${max || t("gm_free")}</b><button class="round s" data-a="gmax" data-v="1" aria-label="${t("more")}">${icon("plus")}</button></div><p class="hint">${t("gm_hint")}</p>
+      <div class="count"><span>💧 ${t("gm_water")}</span><button class="round s" data-a="gwater" data-v="-1" aria-label="${t("less")}">${icon("minus")}</button><b>${S.guest_water || t("gm_never")}</b><button class="round s" data-a="gwater" data-v="1" aria-label="${t("more")}">${icon("plus")}</button></div><p class="hint">${t("gm_water_hint")}</p>`;
   }
   // ---- egne opskrifter ----
   editRecipe(r, id) {
@@ -657,6 +658,7 @@ class BarMatePanel extends Base {
       case "codefind": return this.findCode(form.get("code"));
       case "codeapp": { const got = await scanWithApp(appScanner(this._hass), t(v ? "get_scan" : "code_scan"), t(v ? "get_scan" : "code_show"), t(v ? "close" : "code_type")); if (this.sheet !== s) return; if (got.aborted) return this.shadowRoot.getElementById(v ? "gr" : "cn")?.focus(); return v ? this.gotRecipe(got.text) : this.findCode(got.text); }
       case "gmdel": return this.send("settings", { settings: { guest_menu: this.s.bar.settings.guest_menu.filter((x) => x !== v) } });
+      case "gwater": return this.send("settings", { settings: { guest_water: Math.min(10, Math.max(0, this.s.bar.settings.guest_water + +v)) } });
       case "gmax": return this.send("settings", { settings: { guest_max: Math.min(20, Math.max(0, (this.s.bar.settings.guest_max || 0) + +v)) } });
       case "src": u.src = v; return this.render();
       case "spin": return this.spin();

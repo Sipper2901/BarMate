@@ -114,6 +114,35 @@ async def test_a_limit_for_each_guest(hass, entry, ws, page):  # noqa: F811
     assert (await page.order(who="Anna", recipe="gin_tonic"))[0] == 200
 
 
+async def test_a_glass_of_water_now_and_then(hass, entry, ws, page):  # noqa: F811
+    zero = (await ws.do("recipe", recipe=own(ing=[["tonic", 10]])))["result"]["id"]
+    await ws.do("settings", settings={"guest_max": 3, "language": "da"})
+    await ws.do("open", open=True)
+
+    async def asked(**order) -> bool:
+        status, answer = await page.order(**order)
+        assert status == 200
+        return answer["water"]
+
+    assert not await asked(who="Anna", recipe="gin_tonic")
+    assert not await asked(who="Bo", recipe="gin_tonic")
+    assert not await asked(who="Anna", recipe=zero)
+    assert await asked(who=" anna", text="noget stærkt")
+    assert not await asked(who="Anna", recipe=zero)  # kun lige efter en med alkohol
+    # Vandet er en bestilling som de andre, men tæller ikke med i loftet
+    assert not await asked(who="Anna", water=True, recipe="findes_ikke")
+    order = entry.runtime_data.bar.orders()
+    assert [w["who"] for w in order if w["text"] == "Et glas vand"] == ["Anna"]
+    assert not await asked(who="Anna", recipe="gin_tonic")
+    assert (await page.order(who="Anna", recipe="gin_tonic"))[0] == 400
+    assert not await asked(who="Anna", water=True)
+    assert (await page.order(who=" ", water=True))[1] == {"message": "who"}
+    await ws.do("settings", settings={"guest_max": 0, "guest_water": 0})
+    assert not await asked(who="Bo", recipe="gin_tonic")
+    bad = await ws.do("settings", settings={"guest_water": 11})
+    assert bad["error"]["message"] == "guest_water"
+
+
 # ---- næsten tom ----
 
 

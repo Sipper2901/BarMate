@@ -143,6 +143,7 @@ Den er slået fra, til en administrator tænder den under **Ønsker → Gæsteme
 
 - Gæster ser kun barens navn og de drinks, der kan laves nu. De kan bestille, men ikke ændre noget.
 - Du kan vælge, hvilke drinks der står på kortet, og sætte et loft over drinks med alkohol til hver. Loftet tælles på det navn, gæsten skriver, så det er en hjælp og ikke en kontrol.
+- 💧 Efter hver anden drink med alkohol foreslår siden et glas vand, som kan bestilles med ét tryk. Du vælger selv hvor tit, eller slår det fra.
 - Baren forbliver åben, hvis Home Assistant genstarter.
 - Der kan kun bestilles, mens baren er åben, og højst 15 gange i minuttet.
 - Linket har en lang, tilfældig nøgle. **Nyt link** gør den gamle kode ubrugelig.
