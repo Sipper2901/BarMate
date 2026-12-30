@@ -27,6 +27,8 @@
 
 ⭐ **Smagning.** Gæsterne giver stjerner fra deres egen telefon, også som blindsmagning, og aftenen får en vinder. Stillingen er skjult, til I slutter. Resultaterne bliver gemt, så I kan finde vinderen igen næste gang, I handler.
 
+🧾 **Aftenens regnskab.** Se, hvad der blev drukket, mens baren var åben, hvad det kostede, og hvad hver skal betale, hvis I deler. Læg også snacks til, og kopiér regnskabet til en besked. Det regnes ud fra flaskernes priser og ligger under *Ønsker*.
+
 📝 **Egne drinks.** Skriv din egen opskrift, ret den bagefter, eller lav din egen udgave af en af de 114. Send den til en ven som tekst eller QR-kode.
 
 🫗 **Trin for trin.** Mål i cl, tid på rystningen og mængder til flere glas. Bagefter trækkes det brugte fra lageret, og du kan fortryde.

@@ -15,6 +15,9 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from .nights import MAX_NIGHTS, Nights
+from .nights import clean as clean_night
+
 MAX_ITEMS = 500
 MOST = 100_000  # så meget kan der højst stå af én ting
 MAX_CODES = 2000  # stregkoder, baren har lært
@@ -229,7 +232,7 @@ def new_id() -> str:
     return secrets.token_hex(5)
 
 
-class Bar:
+class Bar(Nights):
     """Alt, der gemmes, og de ændringer, man kan lave."""
 
     def __init__(self, catalog: dict[str, Any], data: dict[str, Any] | None = None) -> None:
@@ -271,6 +274,7 @@ class Bar:
             "wishes": keep("wishes", self._wish, MAX_LIST),
             "log": keep("log", self._log, len(log))[-MAX_LOG:] if isinstance(log, list) else [],
             "people": keep("people", self._person, MAX_PEOPLE),
+            "nights": keep("nights", clean_night, MAX_NIGHTS),
             "codes": {},
             "shelves": self._shelves(data.get("shelves")),
         }
@@ -442,6 +446,8 @@ class Bar:
             "at": _text(row.get("at"), 40, "at", required=False),
             "used": used,
             **({"who": who} if (who := self._who(row.get("who"))) else {}),
+            **({"night": str(row["night"])[:40]} if row.get("night") else {}),
+            **({"names": [str(n)[:30] for n in row["names"][:100]]} if row.get("names") else {}),
         }
 
     @staticmethod
@@ -643,7 +649,7 @@ class Bar:
         return saved
 
     def remove(self, what: str, key: str) -> None:
-        if what not in ("items", "recipes", "wishes", "people"):
+        if what not in ("items", "recipes", "wishes", "people", "nights"):
             raise BarError("what")
         rows = [row for row in self.data[what] if row["id"] != key]
         if len(rows) == len(self.data[what]):
@@ -764,6 +770,9 @@ class Bar:
         if len(self.data["people"]) + len(people) > MAX_PEOPLE:
             raise BarError("full")
         self.data.update(result)
+        here = {night["id"] for night in self.data["nights"]}
+        nights = [*self.data["nights"], *(n for n in new["nights"] if n["id"] not in here)]
+        self.data["nights"] = sorted(nights, key=lambda n: n["from"])[-MAX_NIGHTS:]
         codes = {**new["codes"], **self.data["codes"]}
         self.data["codes"] = dict(list(codes.items())[-MAX_CODES:])
         self._merge_shelves(new["shelves"], moved)
@@ -824,6 +833,9 @@ class Bar:
             "used": used,
             "worth": round(worth, 2),
         }
+        if night := self.night():
+            row["night"] = night["id"]
+            self.count_night(row, 1)
         self.data["log"] = [*self.data["log"], row][-MAX_LOG:]
         self._count(self.data["stats"], row, 1)
         return row
@@ -879,6 +891,8 @@ class Bar:
             raise BarError("nothing")
         rows.remove(row)
         self._count(self.data["stats"], row, -1)
+        self.count_night(row, -1)
+        self.give(row, row.get("names") or [], -1)
         mine = {item["id"]: item for item in self.data["items"]}
         for use in row["used"]:
             if (item := mine.get(use["id"])) is not None:

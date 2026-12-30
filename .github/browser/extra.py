@@ -71,6 +71,22 @@ async def run(page: Any, house: Any, base: str) -> None:
     for _ in range(2):  # der spørges en gang
         await panel.locator("[data-a=tasteforget]").click()
     await panel.locator("details.old").wait_for(state="detached")
+    # Aftenens regnskab: to flasker med pris, en drink og to om at dele
+    bottles = [{"name": "Prøvegin", "kind": "gin", "size": 70, "left": 70, "price": 140},
+               {"name": "Prøvetonic", "kind": "tonic", "size": 100, "left": 100}]  # fmt: skip
+    await do("items", items=bottles)
+    rows = await panel.evaluate("(el) => el.s.bar.items.map((i) => [i.name, i.id])")
+    gin = next(key for name, key in rows if name == "Prøvegin")
+    await do("make", recipe="gin_tonic", servings=2, used=[{"id": gin, "amt": 10}])
+    await panel.locator("[data-a=close]").first.click()  # smagningens vindue
+    await panel.locator("nav [data-v=wishes]").click()
+    await panel.locator("[data-a=bill]").click()
+    await panel.locator("[data-a=billpeople][data-v='1']").click()
+    await panel.locator("#bx").fill("30")
+    await panel.locator("#bx").press("Tab")
+    await panel.locator(".sheet.bill .figs", has_text="25").wait_for()
+    await shot("regnskab", page)
+    await panel.locator("[data-a=close]").first.click()
     assert not bad, bad
     await guest.context.close()
     await do("guest", on=False)

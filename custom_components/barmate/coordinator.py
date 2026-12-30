@@ -20,7 +20,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import copies, hub, mates, post, problems
-from .bar import SIZE, Bar, BarError, from_menumate, match_offers, menumate_change, norm
+from .bar import SIZE, Bar, BarError, from_menumate, match_offers, menumate_change, new_id, norm
 from .const import (
     DOMAIN,
     EVENT_DRINK_MADE,
@@ -109,6 +109,7 @@ class BarMate:
 
     async def changed(self) -> None:
         self.regrets.seal()
+        self.bar.sync_night(self.open, dt_util.now().replace(microsecond=0), new_id())
         # Gæstelinket ligger ved siden af baren, så det aldrig kommer med i en sikkerhedskopi
         await self._store.async_save(
             {**self.bar.data, "guest": self.guests.save(), "open": self.open}
@@ -480,13 +481,16 @@ class BarMate:
         waiting = self.bar.orders()
         ready = self.bar.served(recipe, servings) if orders is None else self.bar.serve(orders)
         left = {norm(w["who"]) for w in self.bar.orders() if w.get("recipe") == recipe}
+        names = [str(w.get("who") or "") for w in waiting if w["id"] in ready]
         for person in self.bar.data["people"]:
             if person["id"] in (people or []):
                 counted = norm(person["name"]) in asked - left
+                names += [] if counted else [person["name"]]
                 self.bar.had(person["id"], recipe, 0 if counted else 1, stars or None)
         # Husk, hvem der fik den, så det også kan fortrydes
         if who := {key: n - before[key] for key, n in counts().items() if n > before[key]}:
             row["who"] = who
+        self.bar.give(row, names)
         self._ready_for_guests([w for w in waiting if w["id"] in ready])
         await self.changed()
         failed = False

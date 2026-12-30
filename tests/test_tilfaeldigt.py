@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import json
 import random
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from custom_components.barmate.bar import FACTS, Bar, BarError, load_catalog
 
 CATALOG = load_catalog()
-START = datetime(2026, 11, 30, 20)
+START = datetime(2026, 11, 30, 20, tzinfo=UTC)
 CODES = ("5000289925440", "", "012345678905")
 
 
@@ -37,12 +37,14 @@ def _step(rnd: random.Random, bar: Bar, when: str) -> None:
     elif what <= 4:
         used = [{"id": keys["items"], "amt": rnd.choice([0, 4.005, 10_000])}]
         bar.made(recipe, rnd.randint(1, 24), used, when)
+        names = [rnd.choice(["Bo", " bo ", "Ida", ""]) for _ in range(rnd.randint(0, 30))]
+        bar.give(data["log"][-1], names)
     elif what == 5:
         bar.use_bottle(keys["items"], rnd.choice([None, 0.1, 15]), when)
     elif what == 6:
         bar.undo(rnd.choice([None, keys["log"]]))
     elif what == 7:
-        rows = rnd.choice(["items", "recipes", "wishes", "people"])
+        rows = rnd.choice(["items", "recipes", "wishes", "people", "nights"])
         bar.remove(rows, rnd.choice([r["id"] for r in data[rows]] or ["nej"]))
     elif what == 8:
         kinds = rnd.sample([*bar.kinds, "water"], 3)
@@ -71,6 +73,8 @@ def test_alt_er_der_efter_en_genstart(seed: int) -> None:
     rnd, bar, now = random.Random(seed), Bar(CATALOG), START
     for n in range(200):
         now += timedelta(hours=rnd.choice([0, 1, 30]))
+        bar.sync_night(rnd.random() < 0.7, now, f"n{n}")
+        assert sum(not x["to"] for x in bar.data["nights"]) <= 1
         try:
             _step(rnd, bar, now.isoformat())
         except BarError:
