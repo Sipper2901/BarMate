@@ -251,6 +251,12 @@ async def _tasting(mate: BarMate, data: dict[str, Any]) -> None:
     await mate.changed()
 
 
+async def _split(mate: BarMate, data: dict[str, Any]) -> None:
+    """Hvor mange der deler aftenens regning, og hvad der ellers er købt."""
+    mate.bar.split(data["id"], data.get("people"), data.get("extra"))
+    await mate.changed()
+
+
 async def _restore(mate: BarMate, data: dict[str, Any]) -> Any:
     """Erstat alt, eller tilføj kun det, der mangler."""
     if data.get("add"):
@@ -288,6 +294,7 @@ ACTIONS: dict[str, Action] = {
     "open": _open,
     "refresh": _refresh,
     "tasting": _tasting,
+    "split": _split,
 }
 # Alle i huset må bruge baren. Kun administratorer må ændre opsætningen eller rydde den.
 ADMIN_ACTIONS: dict[str, Action] = {

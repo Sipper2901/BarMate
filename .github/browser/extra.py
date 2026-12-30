@@ -71,6 +71,34 @@ async def run(page: Any, house: Any, base: str) -> None:
     for _ in range(2):  # der spørges en gang
         await panel.locator("[data-a=tasteforget]").click()
     await panel.locator("details.old").wait_for(state="detached")
+    # Aftenens regnskab: to flasker med pris, en drink og to om at dele
+    bottles = [{"name": "Prøvegin", "kind": "gin", "size": 70, "left": 70, "price": 140},
+               {"name": "Prøvetonic", "kind": "tonic", "size": 100, "left": 100}]  # fmt: skip
+    await do("items", items=bottles)
+    rows = await panel.evaluate("(el) => el.s.bar.items.map((i) => [i.name, i.id])")
+    gin = next(key for name, key in rows if name == "Prøvegin")
+    await do("make", recipe="gin_tonic", servings=2, used=[{"id": gin, "amt": 10}])
+    await panel.locator("[data-a=close]").first.click()  # smagningens vindue
+    await panel.locator("nav [data-v=wishes]").click()
+    await panel.locator("[data-a=bill]").click()
+    await panel.locator("[data-a=billpeople][data-v='1']").click()
+    await panel.locator("#bx").fill("30")
+    await panel.locator("#bx").press("Tab")
+    await panel.locator(".sheet.bill .figs", has_text="25").wait_for()
+    await shot("regnskab", page)
+    # På et langsomt net må den ene ændring ikke slette den anden eller det, der bliver skrevet
+    await panel.evaluate("""(el) => { const real = el.backend.do.bind(el.backend);
+        el.backend.do = async (...x) => {
+            await new Promise((go) => setTimeout(go, 700)); return real(...x); };
+        el.quick = () => { el.backend.do = real; }; }""")
+    await panel.locator("[data-a=billpeople][data-v='1']").click()
+    await panel.locator("#bx").fill("40")
+    await asyncio.sleep(1)
+    assert await panel.locator("#bx").input_value() == "40"
+    await panel.locator("#bx").press("Tab")
+    await panel.locator(".sheet.bill .figs", has_text="20").wait_for()
+    await panel.evaluate("(el) => el.quick()")
+    await panel.locator("[data-a=close]").first.click()
     assert not bad, bad
     await guest.context.close()
     await do("guest", on=False)

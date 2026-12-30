@@ -27,6 +27,8 @@
 
 ⭐ **Tasting.** Guests give stars from their own phones, blind if you like, and the night gets a winner. The scores are hidden until you finish. The results are kept, so you can find the winner again next time you shop.
 
+🧾 **The night's bill.** See what was drunk while the bar was open, what it cost, and what each person owes if you split it. Add snacks too, and copy the bill into a message. It is worked out from the prices of the bottles and is found under *Wishes*.
+
 📝 **Your own drinks.** Write a recipe, edit it later, or make your own version of one of the 114. Send it to a friend as text or a QR code.
 
 🫗 **Step by step.** Amounts in cl, a shake timer and scaling for more glasses. Afterwards what you used comes out of stock, and you can undo it.

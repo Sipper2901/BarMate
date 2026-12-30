@@ -13,7 +13,7 @@ import { SEASONS, DAYS, HATS, season, seasonal, garland, falling, stand } from "
 const { esc, icon } = A, CSS_escape = (s) => String(s).replace(/["\\]/g, "\\$&");
 const VIEWS = ["bar", "drinks", "mix", "wheel", "wishes", "stock"], VIEW_ICON = { bar: "bar", drinks: "drinks", mix: "mix", wheel: "wheel", wishes: "wish", stock: "stock" };
 const ALCOHOL = ["spirit", "liqueur", "wine"], SHELVES = [["bottles", ALCOHOL], ["mixers", ["mixer"]], ["fresh", ["fresh"]]], CAP = 40;
-const ONCE = ["itemsave", "itemdel", "foundsave", "pastego", "mixsave", "wishadd", "wishdel", "finish", "one", "tick", "recdel", "shop", "want", "setsave", "undo", "mmhide", "wipe", "open", "settings", "sign", "partyshop", "gueston", "guestoff", "guestnew", "served", "personsave", "persondel", "pstar", "keepersave", "recipesave", "codefind", "gmdel", "gmax", "putby", "putend", "tastego", "tasteend", "tasteoff", "rackup", "rackdown", "racksave", "rackdel", "drank", "istar"], FORMS = ["guide", "item", "paste", "settings", "savemix", "found", "party", "person", "keeper", "recipe", "getrecipe", "code", "photos", "rack", "newtasting"];
+const ONCE = ["itemsave", "itemdel", "foundsave", "pastego", "mixsave", "wishadd", "wishdel", "finish", "one", "tick", "recdel", "shop", "want", "setsave", "undo", "mmhide", "wipe", "open", "settings", "sign", "partyshop", "gueston", "guestoff", "guestnew", "served", "personsave", "persondel", "pstar", "keepersave", "recipesave", "codefind", "gmdel", "gmax", "putby", "putend", "tastego", "tasteend", "tasteoff", "rackup", "rackdown", "racksave", "rackdel", "drank", "istar", "billpeople", "billdel"], FORMS = ["guide", "item", "paste", "settings", "savemix", "found", "party", "person", "keeper", "recipe", "getrecipe", "code", "photos", "rack", "newtasting"];
 const ALWAYS = ["strong", "wine", "mixers", "fresh"]; // vises også tomme, så en ny bar ved, hvad der kan stå hvor
 const CATALOG = new URL("./catalog.json", import.meta.url).href;
 let catalog;
@@ -147,7 +147,7 @@ class BarMatePanel extends Base {
     for (const [k, x, y] of keep) { const e = this.shadowRoot.querySelector(`main [data-keep="${k}"]`); if (e) { e.scrollLeft = x; e.scrollTop = y; } }
     if (this.lastView === u.view) this.main.scrollTop = top; this.lastView = u.view;
     if (focus) { const e = this.shadowRoot.getElementById(focus[0]); if (e) { e.focus({ preventScroll: true }); try { e.setSelectionRange(focus[1], focus[1]); } catch { /* ikke et tekstfelt */ } } }
-    if (this.sheet && !["item", "add", "found", "import", "paste", "settings", "savemix", "guide", "party", "person", "keeper", "recipe", "getrecipe", "code", "photos", "saved", "rack", "newtasting"].includes(this.sheet.type)) this.drawSheet();
+    if (this.sheet && !["item", "add", "found", "import", "paste", "settings", "savemix", "guide", "party", "person", "keeper", "recipe", "getrecipe", "code", "photos", "saved", "rack", "newtasting", "bill"].includes(this.sheet.type)) this.drawSheet();
   }
   decorate() { const { key } = this.season(); if (this.dressed === key) return; this.dressed = key; this.$(".decor").innerHTML = falling(key, innerWidth < 600 ? 9 : 16); this.$(".garland").style.backgroundImage = garland(key) || "none"; }
   shelfItems(groups, all = false) { return this.items.filter((i) => groups.includes(this.cat.kinds[i.kind].g) && (all || i.left > 0)).sort((a, b) => this.order(a) - this.order(b) || a.name.localeCompare(b.name, this.t.lang)); }
@@ -302,7 +302,7 @@ class BarMatePanel extends Base {
   wishes() {
     const { t, u } = this, W = this.s.bar.wishes, free = W.filter((w) => !w.recipe), P = this.s.bar.people || [], here = P.filter((p) => u.here?.has(p.id) && p.likes), wants = [...free.map((w) => w.text), ...here.map((p) => p.likes)], all = wants.length > 1 ? L.suggest(this.cat, this.items, this.recipes, wants, 3).filter((x) => x.s > 0) : [];
     return `<div class="wishform"><h2>${t("wish_title")}</h2><form data-a="wishadd"><input id="ww" name="who" maxlength="30" value="${esc(u.wishWho)}" placeholder="${t("wish_who")}" aria-label="${t("wish_who")}" autocomplete="off"><input id="wt" name="text" maxlength="140" value="${esc(u.wishText)}" placeholder="${t("wish_text")}" aria-label="${t("wish_title")}" autocomplete="off"><button class="btn">${t("wish_add")}</button></form><div class="chips wrap" aria-label="${t("quick")}">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<button class="chip" data-a="quick" data-v="${n}">${t(`q${n}`)}</button>`).join("")}</div>
-      ${all.length ? `<div class="wish all"><h3>${t("together")}</h3><div class="picks">${all.map((x) => this.mini(x.r)).join("")}</div></div>` : ""}<div class="acts"><button class="btn ghost" data-a="party">${t("party")}</button>${this.s.guest ? `<button class="btn ghost" data-a="guests">${t("guests")}</button><button class="btn ghost" data-a="go" data-v="board">${t("board")}</button><button class="btn ghost" data-a="tasting">${t("ta")}</button>` : ""}</div>
+      ${all.length ? `<div class="wish all"><h3>${t("together")}</h3><div class="picks">${all.map((x) => this.mini(x.r)).join("")}</div></div>` : ""}<div class="acts"><button class="btn ghost" data-a="party">${t("party")}</button>${this.s.guest ? `<button class="btn ghost" data-a="guests">${t("guests")}</button><button class="btn ghost" data-a="go" data-v="board">${t("board")}</button><button class="btn ghost" data-a="tasting">${t("ta")}</button>` : ""}${(this.s.bar.nights || []).length ? `<button class="btn ghost" data-a="bill">🧾 ${t("bill")}</button>` : ""}</div>
       <div class="people"><h3>${t("people")}</h3><div class="chips wrap">${P.map((p) => `<button class="chip" data-a="person" data-v="${esc(p.id)}" aria-pressed="${!!u.here?.has(p.id)}">${esc(p.name)}</button>`).join("")}<button class="chip" data-a="person">+ ${t("person_new")}</button></div></div></div>
       <div class="wishlist">${W.length ? W.map((w) => this.wishCard(w)).join("") : `<div class="none">${this.man("idle")}<p>${t("wish_none")}</p></div>`}</div>`;
   }
@@ -339,6 +339,36 @@ class BarMatePanel extends Base {
   offerRows(kind) {
     const { t } = this, list = this.u.offers?.[kind]; if (list === undefined) return ""; if (list === null) return `<small class="hint">${t("offers_wait")}</small>`; if (!list.length) return `<small class="hint">${t("offers_none")}</small>`;
     return list.map((o) => { const d = o.until && new Date(`${o.until}T12:00`), text = `<b>${esc(this.nf(o.price, 2))} kr.</b> <u>${esc(o.store)}</u> · ${esc(o.name)}${o.size ? ` ${esc(o.size)}` : ""}${d && !Number.isNaN(+d) ? ` · ${t("offer_until", { d: d.toLocaleDateString(t.lang === "da" ? "da-DK" : "en-GB", { day: "numeric", month: "short" }) })}` : ""}`; return o.link ? `<a class="offer" href="${esc(o.link)}" target="_blank" rel="noopener noreferrer">${text}</a>` : `<span class="offer">${text}</span>`; }).join("");
+  }
+  // ---- aftenens regnskab ----
+  // Hvad der blev drukket, mens baren var åben, og hvad hver skal betale, hvis I deler
+  billOf(s) {
+    const nights = [...(this.s.bar.nights || [])].reverse(), x = nights.find((n) => n.id === s.id) || nights[0]; if (!x) return null;
+    s.id = x.id; const people = x.people || x.who.length || 1, total = x.worth + x.extra, named = x.who.reduce((a, w) => a + w.worth, 0);
+    return { nights, x, people, total, each: total / people, rest: Math.max(0, x.worth - named), count: Object.values(x.drinks).reduce((a, b) => a + b, 0) };
+  }
+  billName(id) { const r = this.recipe(id); return id === "bottle" ? this.t("bill_bottle") : r ? this.rn(r) : this.t("bill_gone"); }
+  billDay(x) { return new Date(x.from).toLocaleDateString(this.t.lang === "da" ? "da-DK" : "en-GB", { weekday: "long", day: "numeric", month: "long" }); }
+  s_bill(s) {
+    const { t } = this, b = this.billOf(s); if (!b) return `<h2>${t("bill")}</h2><p>${t("bill_none")}</p>`;
+    const { x } = b, drinks = Object.entries(x.drinks).sort((p, q) => q[1] - p[1]), who = [...x.who].sort((p, q) => q.worth - p.worth || q.n - p.n);
+    return `<h2>🧾 ${t("bill")}</h2><div class="form">${b.nights.length > 1 ? `<select id="bn" data-c="billpick" aria-label="${t("bill_pick")}">${b.nights.map((n) => `<option value="${esc(n.id)}" ${n === x ? "selected" : ""}>${esc(this.billDay(n))}${n.to ? "" : ` · ${t("bill_now")}`}</option>`).join("")}</select>` : `<p>${esc(this.billDay(x))}${x.to ? "" : ` · ${t("bill_now")}`}</p>`}</div>
+      <div class="figs"><div><b>${this.nf(b.count)}</b><span>${t("y_drinks", { n: b.count })}</span></div><div><b>${esc(this.money(b.total))}</b><span>${t("bill_total")}</span></div><div><b>${esc(this.money(b.each))}</b><span>${t("bill_each")}</span></div></div>
+      <div class="count"><span>${t("bill_people")}</span><button class="round s" data-a="billpeople" data-v="-1" aria-label="${t("less")}: ${t("bill_people")}">${icon("minus")}</button><b>${b.people}</b><button class="round s" data-a="billpeople" data-v="1" aria-label="${t("more")}: ${t("bill_people")}">${icon("plus")}</button></div>
+      <div class="form"><label>${t("bill_extra")}<input id="bx" data-c="billextra" inputmode="decimal" value="${x.extra ? esc(this.plain(x.extra)) : ""}"></label></div>
+      ${who.length ? `<h3>${t("bill_who")}</h3><ul class="ings">${who.map((w) => `<li style="display:block"><b>${esc(w.name)}</b> · ${this.nf(w.n)} ${t("y_drinks", { n: w.n })} · ${esc(this.money(w.worth))}</li>`).join("")}${b.rest >= 0.5 ? `<li style="display:block">${t("bill_rest")} · ${esc(this.money(b.rest))}</li>` : ""}</ul>` : ""}
+      ${drinks.length ? `<h3>${t("bill_drinks")}</h3><ul class="ings">${drinks.map(([id, n]) => `<li style="display:block">${n} × ${esc(this.billName(id))}</li>`).join("")}</ul>` : ""}<p class="hint">${t("bill_note")}</p>
+      <div class="acts end"><button class="btn big" data-a="billcopy">${t("bill_copy")}</button><button class="btn ghost" data-a="billdel">${icon("trash")} ${t(s.sure ? "del_sure" : "del")}</button></div>`;
+  }
+  billText(s) {
+    const { t } = this, b = this.billOf(s), { x } = b;
+    return [`${this.s.bar.settings.name || "BarMate"} · ${this.billDay(x)}`, ...Object.entries(x.drinks).map(([id, n]) => `${n} × ${this.billName(id)}`), "", `${t("bill_total")}: ${this.money(b.total)}`, `${t("bill_split", { n: b.people })}: ${this.money(b.each)}`, ...(x.who.length ? ["", ...x.who.map((w) => `${w.name}: ${this.nf(w.n)} ${t("y_drinks", { n: w.n })} · ${this.money(w.worth)}`)] : [])].join("\n");
+  }
+  // Kun det, der er ændret, bliver sendt, og kun tallene bliver tegnet om. Ellers kunne to hurtige ændringer slette hinanden
+  async billSave(s, change) {
+    const b = this.billOf(s); if (!b) return; await this.send("split", { id: b.x.id, ...change }); if (this.sheet !== s || !this.billOf(s)) return;
+    const o = this.$(".over"), fresh = document.createElement("div"); fresh.innerHTML = this.s_bill(s);
+    for (const at of [".figs", ".count b"]) o.querySelector(at).innerHTML = fresh.querySelector(at).innerHTML;
   }
   // ---- årets bar ----
   money(v) { try { return v.toLocaleString(this.t.lang === "da" ? "da-DK" : "en-GB", { style: "currency", currency: this.backend.currency, maximumFractionDigits: 0 }); } catch { return this.nf(v, 0); } }
@@ -687,6 +717,10 @@ class BarMatePanel extends Base {
       case "tvopen": return this.open({ type: "tv", url: s.url });
       case "tvcopy": try { await navigator.clipboard.writeText(s.tv); this.toast(t("copied")); } catch { this.toast(s.tv, null, 12000); } return;
       case "tasting": return this.open({ type: this.s.tasting ? "tasting" : "newtasting" });
+      case "bill": return this.open({ type: "bill" });
+      case "billpeople": { const b = this.billOf(s); return b && this.billSave(s, { people: Math.min(99, Math.max(1, b.people + +v)) }); }
+      case "billcopy": { const text = this.billText(s); try { await navigator.clipboard.writeText(text); this.toast(t("copied")); } catch { this.toast(text, null, 12000); } return; }
+      case "billdel": if (!s.sure) { s.sure = true; return this.drawSheet(); } { const x = await this.send("remove", { what: "nights", id: s.id }); if (x) { this.closeSheet(); this.gone(x); } return; }
       case "tastenew": return this.open({ type: "newtasting" });
       case "tastego": { const samples = String(form.get("list")).split("\n").map((x) => x.trim()).filter(Boolean); if (samples.length < 2) return this.toast(t("e_samples"), null, 5000); if (await this.send("tasting", { do: "start", name: form.get("name").trim(), samples, blind: !!form.get("blind") })) this.open({ type: "tasting" }); return; }
       case "tasteend": if (!s.sure) { s.sure = true; return this.drawSheet(); } s.sure = false; return this.send("tasting", { do: "stop" });
@@ -821,6 +855,8 @@ class BarMatePanel extends Base {
     else if (c === "gmadd") { if (el.value) await this.send("settings", { settings: { guest_menu: [...(this.s.bar.settings.guest_menu || []), el.value] } }); }
     else if (["codephoto", "qrphoto"].includes(c) && el.files[0]) { const qr = c === "qrphoto", file = el.files[0]; el.value = ""; const text = await readFile(file, qr).catch(() => ""); if (this.sheet === s) return qr ? this.gotRecipe(text) : this.findCode(text); }
     else if (c === "tastepick") { const box = this.shadowRoot.getElementById("tl"); if (el.value) box.value = `${box.value.trim() ? `${box.value.trim()}\n` : ""}${el.value}`; el.value = ""; }
+    else if (c === "billpick") { s.id = el.value; s.sure = false; this.drawSheet(); }
+    else if (c === "billextra") { const n = el.value.trim() ? L.num(el.value) : 0; if (n == null || n < 0 || n > 1e6) return this.toast(this.t("e_amount")); this.billSave(s, { extra: n }); }
     else if (c === "partyadd") { if (el.value) { s.ids = [...s.ids, el.value]; this.drawSheet(); } }
     else if (c === "prefer") { s.prefer = { ...s.prefer, [el.dataset.k]: el.value }; this.drawSheet(); }
     else if (c === "kind") { const old = this.cat.kinds[s.item.kind]; this.readItem(s); const k = this.cat.kinds[el.value]; if (s.item.size === old.size || k.u !== old.u) s.item.size = k.size; if (k.u !== old.u) { s.count = 1; s.lvl = 1; s.item.left = 1; } delete s.item.abv; s.item.kind = el.value; this.drawSheet(); }
