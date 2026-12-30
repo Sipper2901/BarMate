@@ -51,7 +51,7 @@
 
 💾 **Export and import.** Save the whole bar with photos as a file. When you open it again, add only what you're missing or replace everything.
 
-🪫 **When something runs out.** Get a message on your phone, or have the bottle put on the shopping list, when it is nearly empty.
+🪫 **When something runs out.** Get a message on your phone, or have the bottle put on the shopping list, when it is nearly empty. A bottle with four or five stars is a favourite: it tells you even when another of the same kind is on the shelf, and the favourites have their own button in the stock.
 
 🛒 **Buy next.** See which bottle unlocks the most new drinks.
 

@@ -1133,11 +1133,29 @@ class Bar:
         )
 
     def runs_out(self) -> dict[str, bool]:
-        """Er tingen ved at være tom? Ikke når der står en fuld af samme slags ved siden af."""
+        """Er tingen ved at være tom? Ikke når der står en fuld af samme slags ved siden af.
+
+        En favorit siger til alligevel: en anden gin er ikke den samme. Kun en til af den samme
+        flaske tæller.
+        """
         low = {i["id"] for i in self.low()}
         mine = [i for i in self.data["items"] if not i.get("keep")]
         full = {i["kind"] for i in mine if i["id"] not in low and i["kind"] != "other"}
-        return {i["id"]: i["id"] in low and i["kind"] not in full for i in mine}
+        same = {(i["kind"], norm(i["name"])) for i in mine if i["id"] not in low}
+        return {
+            i["id"]: i["id"] in low
+            and (
+                (i["kind"], norm(i["name"])) not in same
+                if self.favorite(i)
+                else i["kind"] not in full
+            )
+            for i in mine
+        }
+
+    @staticmethod
+    def favorite(item: dict[str, Any]) -> bool:
+        """Fire eller fem stjerner: det er en, man gerne vil have igen."""
+        return item.get("stars", 0) >= 4
 
     def low(self) -> list[dict[str, Any]]:
         limit = self.data["settings"]["low"]

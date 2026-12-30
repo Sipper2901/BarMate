@@ -161,6 +161,21 @@ async def test_a_second_bottle_of_the_same_kind_is_enough(hass, entry, ws):  # n
     assert [e.data["name"] for e in events] == ["Anden gin"]
 
 
+async def test_a_favourite_is_told_even_with_another_gin(hass, entry, ws):  # noqa: F811
+    """En anden gin er ikke den samme, men en til af den samme er."""
+    sent = async_mock_service(hass, "notify", "mobile_app_min")
+    chosen = {"phones": ["mobile_app_min"], "low_tell": True, "language": "da"}
+    await ws.do("settings", settings=chosen)
+    loved, other = {**GIN, "stars": 5}, {**GIN, "id": "gin2", "name": "Anden gin"}
+    await ws.do("items", items=[loved, other, {**loved, "id": "gin3"}])
+    await ws.do("items", items=[{**loved, "left": 5}])
+    await hass.async_block_till_done()
+    assert not sent  # der står en til af den samme
+    await ws.do("items", items=[{**loved, "id": "gin3", "left": 0}])
+    await hass.async_block_till_done()
+    assert "Det er en af jeres favoritter." in sent[0].data["message"]
+
+
 async def test_a_shopping_list_that_fails_does_not_stop_the_drink(hass, entry, ws):  # noqa: F811
     async def broken(call):
         raise ValueError if call.data.get("x") else BarError("nej")
