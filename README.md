@@ -69,7 +69,7 @@
 
 🎉 **Planlæg en fest.** Vælg antal gæster og drinks. BarMate regner ud, hvad der mangler, og skriver det på indkøbslisten.
 
-⏳ **Drik først.** BarMate husker, hvornår en flaske blev åbnet, og foreslår drinks til dem, der taber smagen først.
+⏳ **Drik først.** BarMate husker, hvornår en flaske blev åbnet, og foreslår drinks til dem, der taber smagen først. Den, der snart er for gammel, står også i ✨-menuen med drinks at bruge den i.
 
 🎙️ **Tal til baren.** Spørg Home Assistants Assist: *Hvad kan jeg lave i baren?*, *Hvilken vin passer til laks?*, *Hvordan laver jeg en Negroni i baren?*, *Hvad skal drikkes først?* eller *Drej lykkehjulet*.
 
@@ -106,7 +106,7 @@ Tryk på ✨ øverst. Menuen er den samme i alle syv apps og viser kun det, dine
 - 💰 **Sparet.** Hvad apps'ene har sparet dig for denne måned og i år. Skøn er markeret.
 - 🔔 **Beskeder.** Ro om natten, vent til jeg er hjemme, og flere beskeder samlet til én. Røg, vand, ure og andet, der haster, kommer altid igennem.
 - 🔎 **Søg i det hele.** Skriv fx *boremaskine*, så leder den i alle dine Mate-apps på én gang.
-- 📅 **Ugens overblik.** Affald, opgaver, aftensmad, fødselsdage og garanti de næste syv dage. Vælg en telefon, så kommer det også som én besked om ugen.
+- 📅 **Ugens overblik.** Affald, aftaler, opgaver, aftensmad, fødselsdage og garanti de næste syv dage. Vælg en telefon, så kommer det også som én besked om ugen.
 - ↩️ **Fortryd.** Når du sletter noget, er der en knap til at lægge det tilbage lige bagefter.
 - 🚀 **Kom i gang.** Se, hvad appen selv har fundet i dit Home Assistant, og sæt det op med ét tryk.
 - 💾 **Backup af alle apps.** Ét tryk giver én fil med det hele fra alle dine Mate-apps, også fotos, kvitteringer og 3D-modeller. Når du henter den ind igen, ser du først, hvad der er i den, og vælger, hvilke apps den skal bruges til. Adgangskoder og nøgler er ikke med. Gem filen et sted, hvor kun du kan komme til den.
