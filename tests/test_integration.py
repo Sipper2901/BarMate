@@ -399,7 +399,7 @@ async def test_med_i_den_samlede_backup(hass, entry, tmp_path) -> None:
     mate.photos = {"andet": "data:text/html,<script>"}
     seen = await menu.look(menu.made[0])
     assert seen["apps"][0]["state"] == "ok" and "1 " in seen["apps"][0]["text"]
-    assert len(await menu.restore(["barmate"], True)) == 2
+    assert len(await menu.restore(["barmate"], True, seen["preview"])) == 2
     assert json.loads(json.dumps(mate.bar.data)) == before and before["items"]
     assert mate.photos == {"billede": photo}
 
