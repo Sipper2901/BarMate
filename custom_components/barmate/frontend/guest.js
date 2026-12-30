@@ -62,13 +62,13 @@ async function load() {
   } catch { if (mine === asked && !menu) wait("lost"); }
 }
 async function order(water = false) {
-  if (busy) return; const r = !water && menu.drinks.find((x) => x.id === pick); me.who = me.who.trim();
+  if (busy) return; const r = !water && menu.drinks.find((x) => x.id === pick), said = text; me.who = me.who.trim();
   if (!me.who) { error = t("who"); foot(); $("who").focus(); return; }
   busy = true; error = ""; foot();
   try {
     const res = await fetch(URL_, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(water ? { who: me.who, water: true } : r ? { who: me.who, recipe: r.id } : { who: me.who, text: text.trim() }) }), data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.message);
-    me.orders = [...me.orders, { id: data.id, name: water ? t("water_name") : r ? title(r) : text.trim().replace(/^./u, (x) => x.toUpperCase()) }].slice(-5); menu.waiting.push(data.id); if (water) delete me.water; else { if (data.water) me.water = true; pick = text = ""; } keep(); scrollTo({ top: 0, behavior: "smooth" });
+    me.orders = [...me.orders, { id: data.id, name: water ? t("water_name") : r ? title(r) : text.trim().replace(/^./u, (x) => x.toUpperCase()) }].slice(-5); menu.waiting.push(data.id); if (water) delete me.water; else { if (data.water) me.water = true; if (r && pick === r.id) pick = ""; if (text === said) text = ""; /* har man valgt den næste imens, bliver den */ } keep(); scrollTo({ top: 0, behavior: "smooth" });
   } catch (e) { error = t(["who", "busy", "recipe", "closed", "limit"].includes(e.message) ? e.message : "other"); }
   busy = false; if (menu) draw(); load(); // linket kan være skiftet imens
 }

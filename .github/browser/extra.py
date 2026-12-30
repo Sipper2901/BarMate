@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 from typing import Any
 
@@ -27,11 +28,23 @@ async def run(page: Any, house: Any, base: str) -> None:
     guest = await main.new_page(page.context.browser, house, 390, "gæsten", bad, [])
     await guest.goto(base + path, timeout=90000)
     await guest.locator("#who").fill("Anna", timeout=60000)
-    for _ in range(2):  # efter to med alkohol bliver der foreslået vand
+
+    async def slow(route: Any) -> None:
+        await asyncio.sleep(0.6 if route.request.method == "POST" else 0)
+        await route.continue_()
+
+    await guest.route("**/menu", slow)
+    for n in range(2):  # efter to med alkohol bliver der foreslået vand
         assert not await guest.locator(".water").count()
         await guest.locator(".list button").first.click()
         await guest.locator("#go").click()
-        await guest.locator("#go[disabled]").wait_for()
+        if n == 0:  # skriver man et ønske, før svaret er kommet, bliver det stående
+            await guest.locator("#text").fill("Noget friskt")
+            await guest.locator(".mine p").first.wait_for()
+            await guest.locator("#go:not([disabled])").wait_for()
+            assert await guest.locator("#text").input_value() == "Noget friskt"
+            await guest.locator("#text").fill("")
+        await guest.locator("#go[disabled]", has_text="Vælg en drink").wait_for()
     await guest.locator(".water").wait_for()
     await shot("vand", guest)
     await guest.locator("[data-water='1']").click()
