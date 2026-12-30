@@ -48,7 +48,7 @@ export function parseLine(cat, line) {
   count = Math.max(1, Math.min(99, count));
   const item = { name, kind, size, left: round(k.u === "-" ? 1 : (count - 1 + open) * size) };
   if (price != null) item.price = price;
-  if (abv != null && k.abv) item.abv = abv;
+  if (abv != null && abv <= 96 && k.abv) item.abv = abv; // mere findes ikke, så det er en tastefejl
   return item;
 }
 
