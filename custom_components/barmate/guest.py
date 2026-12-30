@@ -168,8 +168,9 @@ class Guests:
         self._votes.append(now)
         await self.mate.changed()
 
-    async def order(self, data: Any) -> str:
-        """Læg en bestilling i baren. Giver dens id, så gæsten kan se, når den er klar."""
+    async def order(self, data: Any) -> dict[str, Any]:
+        """Læg en bestilling i baren. Giver dens id, så gæsten kan se, når den er klar, og om det
+        er tid til et glas vand."""
         mate = self.mate
         if not mate.open:
             raise BarError("closed")
@@ -184,7 +185,10 @@ class Guests:
         wish["at"] = dt_util.now().isoformat(timespec="seconds")
         if not isinstance(wish["who"], str) or not wish["who"].strip():
             raise BarError("who")
-        if (key := data.get("recipe")) is not None:
+        water = data.get("water") is True
+        if water:
+            wish["text"] = "Et glas vand" if mate.language() == "da" else "A glass of water"
+        elif (key := data.get("recipe")) is not None:
             drink = next((r for r in self.drinks() if r["id"] == key), None)
             if drink is None:
                 raise BarError("recipe")
@@ -192,7 +196,7 @@ class Guests:
         elif not isinstance(wish["text"], str):
             raise BarError("text")
         # Et ønske med egne ord kan være hvad som helst, så det tæller som en med alkohol
-        strong = key is None or "zero" not in drink["tags"]
+        strong = not water and (key is None or "zero" not in drink["tags"])
         name, most = norm(wish["who"])[:30].strip(), mate.settings["guest_max"]
         if strong and most and list(self.had.values()).count(name) >= most:
             raise BarError("limit")
@@ -201,10 +205,12 @@ class Guests:
         if strong:
             self.had[wish["id"]] = name
         try:
-            return (await mate.add_wish(wish))["id"]
+            await mate.add_wish(wish)
         except BarError:
             self.had.pop(wish["id"], None)
             raise
+        every, count = mate.settings["guest_water"], list(self.had.values()).count(name)
+        return {"id": wish["id"], "water": bool(strong and every and count % every == 0)}
 
 
 def _guests(request: web.Request, token: str) -> Guests | None:
@@ -280,7 +286,7 @@ class GuestMenu(HomeAssistantView):
             if isinstance(data, dict) and "vote" in data:
                 await guests.vote(data)
                 return self.json({})
-            return self.json({"id": await guests.order(data)})
+            return self.json(await guests.order(data))
         except BarError as err:
             return self.json_message(str(err), 429 if str(err) == "busy" else 400)
         except ValueError:

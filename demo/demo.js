@@ -35,7 +35,7 @@ Sukker
 Kaffe
 Isterninger
 Angostura`;
-const SETTINGS = { name: "BarMate", keeper: "Mads", pair: false, language: "auto", low: 25, menumate: true, todo: "", scene: "", ai: "", voice: true, season: "auto", days: [], phones: [], low_tell: false, low_shop: false, guest_menu: [], guest_max: 0, exclude: [] };
+const SETTINGS = { name: "BarMate", keeper: "Mads", pair: false, language: "auto", low: 25, menumate: true, todo: "", scene: "", ai: "", voice: true, season: "auto", days: [], phones: [], low_tell: false, low_shop: false, guest_menu: [], guest_max: 0, guest_water: 2, exclude: [] };
 class Demo {
   constructor(cat) {
     this.cat = cat; this.pics = {}; this.open = false; this.admin = true; this.language = navigator.language || "da"; this.currency = "DKK"; this.dinner = "";

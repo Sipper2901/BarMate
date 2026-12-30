@@ -66,6 +66,7 @@ DEFAULTS: dict[str, Any] = {
     "low_shop": False,
     "guest_menu": [],
     "guest_max": 0,
+    "guest_water": 2,  # foreslå et glas vand efter så mange med alkohol. 0: aldrig
     "todo": "",
     "scene": "",
     "ai": "",
@@ -549,6 +550,7 @@ class Bar:
             "low_shop": bool(row.get("low_shop", False)),
             "guest_menu": self._keys(row.get("guest_menu")),
             "guest_max": int(_number(row.get("guest_max", 0), 0, 20, "guest_max")),
+            "guest_water": int(_number(row.get("guest_water", 2), 0, 10, "guest_water")),
             "todo": _text(row.get("todo"), 255, "todo", required=False),
             "scene": _text(row.get("scene"), 255, "scene", required=False),
             "ai": _text(row.get("ai"), 255, "ai", required=False),
