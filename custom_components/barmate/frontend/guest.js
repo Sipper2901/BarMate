@@ -44,7 +44,8 @@ function draw() {
     <div class="chips">${["all", "strong", "zero"].map((k) => `<button type="button" data-tab="${k}" aria-pressed="${tab === k}">${t(k)}</button>`).join("")}</div>
     <div class="list">${list.map((r) => `<button type="button" data-id="${esc(r.id)}" aria-pressed="${pick === r.id}">${drink(r)}<span><strong>${esc(title(r))}</strong><small>${esc(things(r))}</small></span></button>`).join("") || `<p>${t("none")}</p>`}</div>
     <label class="own">${t("own")}<input id="text" maxlength="140" autocomplete="off" placeholder="${t("own_ex")}" value="${esc(text)}"></label>`;
-  if (html !== drawn) { drawn = html; $("main").innerHTML = html; const e = active && $(active); if (e && e.tagName === "INPUT") { e.focus({ preventScroll: true }); try { e.setSelectionRange(at, at); } catch { /* ikke tekst */ } } }
+  // drink() giver hver tegning sit eget nummer, så det må ikke tælle som en ændring
+  const same = html.replace(/\bg\d+\b/g, ""); if (same !== drawn) { drawn = same; $("main").innerHTML = html; const e = active && $(active); if (e && e.tagName === "INPUT") { e.focus({ preventScroll: true }); try { e.setSelectionRange(at, at); } catch { /* ikke tekst */ } } }
   foot();
 }
 function foot() {
