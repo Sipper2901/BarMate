@@ -39,6 +39,7 @@ _LOGGER = logging.getLogger(__name__)
 MENUMATE = "menumate"
 MAX_PHOTO = 160_000
 MAX_PHOTOS = 700
+SOON, OLD = 0.75, 2  # så stor en del af holdbarheden er gået, når der bliver sagt til
 BACKUP = 1  # udgaven af indholdet i den samlede backup
 
 type BarMateEntry = ConfigEntry[BarMate]
@@ -206,6 +207,7 @@ class BarMate:
                 look_backup=self.look_backup,
                 use_backup=self.use_backup,
                 find=self.find,
+                week=self.week,
                 undo=self.undo,
             )
         )
@@ -249,14 +251,40 @@ class BarMate:
     def for_today(self) -> list[dict[str, Any]]:
         """Bestillinger, der venter, mens baren er åben."""
         orders = self.bar.orders() if self.open else []
+        rest = [*self._birthdays(), *self.drink_soon()]
         if not orders:
-            return self._birthdays()
+            return rest
         danish, n = self.language() == "da", len(orders)
         one, many = ("drink venter", "drinks venter") if danish else ("drink", "drinks")
         text = f"{n} {one if n == 1 else many}" + ("" if danish else " waiting")
         names = list(dict.fromkeys(w["who"] for w in orders if w.get("who")))
         row = {"id": "orders", "icon": "🍸", "text": text, "note": ", ".join(names[:4])}
-        return [{**row, "level": "now", "url": "/barmate#board"}, *self._birthdays()]
+        return [{**row, "level": "now", "url": "/barmate#board"}, *rest]
+
+    def drink_soon(self) -> list[dict[str, Any]]:
+        """Den åbne flaske, der snart taber smagen, og hvad den kan bruges til."""
+        danish, today = self.language() == "da", dt_util.now().date()
+        for item, days in self.bar.drink_first(today):
+            late = days / self.bar.kinds[item["kind"]].get("life", 365)
+            if not SOON <= late <= OLD:
+                continue
+            uses = [
+                self.title(r)
+                for r in self.ready()
+                if any(u["id"] == item["id"] for u in self.bar.plan(r, 1, self.extra)["used"])
+            ][:3]
+            text = f"Drik snart: {item['name']}" if danish else f"Drink soon: {item['name']}"
+            note = f"Åbnet for {days} dage siden" if danish else f"Opened {days} days ago"
+            if uses:
+                note += (". Prøv " if danish else ". Try ") + ", ".join(uses)
+            return [{"id": f"soon-{item['id']}", "icon": "🍸", "text": text, "note": note,
+                     "level": "info", "url": "/barmate"}]  # fmt: skip
+        return []
+
+    def week(self) -> list[dict[str, Any]]:
+        """Til ugens overblik i ✨-menuen."""
+        day = dt_util.now().date().isoformat()
+        return [{"icon": r["icon"], "text": r["text"], "day": day} for r in self.drink_soon()]
 
     def _birthdays(self) -> list[dict[str, Any]]:
         """Er der snart fødselsdag i PostMate, så foreslår baren drinks og det, der mangler."""

@@ -1,5 +1,8 @@
 """Samspillet med de andre Mate-apps, også når de ikke er her."""
 
+from datetime import timedelta
+
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_mock_service
 from test_integration import open_bar
 
@@ -61,3 +64,27 @@ async def test_soeg_foedselsdag_og_fortryd(hass, hass_ws_client) -> None:
     assert mate.bar.data["items"] == []
     assert await mate.undo(undo) and mate.bar.data["items"] == before
     assert not await mate.undo(undo) and not await mate.undo(None)
+
+
+async def test_den_aabne_flaske_der_snart_er_for_gammel(hass, hass_ws_client) -> None:
+    entry = await open_bar(hass)
+    mate, today = entry.runtime_data, dt_util.now().date()
+    hass.config.language = "da"
+    items = mate.bar.data["items"]
+    for name, kind, left, days in (
+        ("Tør vermouth", "dry_vermouth", 40, 50),
+        ("Ny vermouth", "sweet_vermouth", 40, 5),
+        ("Gin", "gin", 60, 50),
+    ):
+        opened = (today - timedelta(days=days)).isoformat()
+        items.append({"id": name[:3], "name": name, "kind": kind, "size": 75, "left": left,
+                      "opened": opened})  # fmt: skip
+    await mate.changed()
+    row = mates.ask(hass, "today")["barmate"][0]
+    assert row["text"] == "Drik snart: Tør vermouth" and row["level"] == "info"
+    assert row["note"].startswith("Åbnet for 50 dage siden. Prøv ")
+    assert mates.ask(hass, "week")["barmate"][0]["text"] == row["text"]
+    items[0]["opened"] = (today - timedelta(days=400)).isoformat()  # så er det for sent
+    assert mate.drink_soon() == []
+    items[0].update(opened=(today - timedelta(days=50)).isoformat(), keep=True)
+    assert mate.drink_soon() == [] == mate.week()
