@@ -162,6 +162,10 @@
     "ai": {
       "title": "BarMate is missing its AI",
       "description": "{entity} is chosen as the AI in BarMate, but it no longer exists. Choose another one in BarMate's settings."
+    },
+    "disk": {
+      "title": "BarMate can't save",
+      "description": "The disk is full or can't be written to. What you change in the Mate apps now may be lost. Check storage in Settings → System → Storage."
     }
   }
 }

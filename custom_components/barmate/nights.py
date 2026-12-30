@@ -39,12 +39,15 @@ def clean(row: dict[str, Any]) -> dict[str, Any]:
         if (name := _name(w["name"]))
     ]
     drinks = {str(k)[:40]: int(_sum(n, 100_000)) for k, n in row["drinks"].items()}
+    # Aftener fra før 0.19 ved ikke, hvad der blev hældt op af de enkelte flasker
+    poured = {str(k)[:40]: _sum(n, 1e6) for k, n in (row.get("poured") or {}).items()}
     return {
         "id": str(row["id"])[:40],
         "from": _at(row["from"]),
         "to": _at(row["to"]) if row["to"] else "",
         "drinks": {k: n for k, n in drinks.items() if n},
         "worth": _sum(row["worth"], 1e9),
+        "poured": {k: n for k, n in poured.items() if n},
         "who": who,
         "people": int(_sum(row["people"], 999)),
         "extra": _sum(row["extra"], 1e6),
@@ -73,7 +76,7 @@ class Nights:
                 last["to"] = ""
             else:
                 head = {"id": key, "from": now.isoformat(), "to": "", "drinks": {}, "worth": 0.0}
-                nights.append({**head, "who": [], "people": 0, "extra": 0.0})
+                nights.append({**head, "poured": {}, "who": [], "people": 0, "extra": 0.0})
         # En aften, hvor der ikke skete noget, er ikke noget at huske
         self.data["nights"] = [
             n for n in nights if not n["to"] or n["drinks"] or n["worth"] or n["extra"]
@@ -90,6 +93,11 @@ class Nights:
         else:
             drinks.pop(row["recipe"], None)
         night["worth"] = max(0.0, round(night["worth"] + row["worth"] * sign, 2))
+        poured = night["poured"]
+        for use in row["used"]:
+            amount = round(poured.pop(use["id"], 0) + use["amt"] * sign, 2)
+            if amount > 0:
+                poured[use["id"]] = amount
 
     def give(self, row: dict[str, Any], names: list[str], sign: int = 1) -> None:
         """Hvem der fik drinken. Hver får sin del af, hvad den kostede."""

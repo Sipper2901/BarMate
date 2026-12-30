@@ -38,9 +38,21 @@ def test_hvem_fik_hvad() -> None:
     ]
     bar.undo(last["id"])
     assert (night["worth"], night["who"][0]["n"]) == (24, 1)
+    assert night["poured"] == {"gin": 12}
     assert Bar(CATALOG, bar.data).data == bar.data
     bar.undo()
     assert not night["who"] and not night["drinks"] and not night["worth"]
+    assert not night["poured"]
+
+
+def test_en_aften_fra_foer_flaskerne_blev_talt() -> None:
+    bar = _bar()
+    _make(bar, [])
+    old = {k: v for k, v in bar.night().items() if k != "poured"}
+    again = Bar(CATALOG, {**bar.data, "nights": [old]})
+    assert (again.night()["drinks"], again.night()["poured"]) == ({"gin_tonic": 1}, {})
+    again.undo()
+    assert not again.night()["poured"]
 
 
 def test_aftenen_begynder_og_slutter_med_baren() -> None:

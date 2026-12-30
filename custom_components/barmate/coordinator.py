@@ -199,6 +199,7 @@ class BarMate:
                 "BarMate",
                 "/barmate",
                 today=self.for_today,
+                night=self.for_night,
                 trip=self.trip,
                 party=self.party,
                 setup=self.setup,
@@ -260,6 +261,10 @@ class BarMate:
         names = list(dict.fromkeys(w["who"] for w in orders if w.get("who")))
         row = {"id": "orders", "icon": "🍸", "text": text, "note": ", ".join(names[:4])}
         return [{**row, "level": "now", "url": "/barmate#board"}, *rest]
+
+    def for_night(self) -> list[dict[str, Any]]:
+        text = "Baren er stadig åben" if self.language() == "da" else "The bar is still open"
+        return [{"icon": "🍸", "text": text}] if self.open else []
 
     def drink_soon(self) -> list[dict[str, Any]]:
         """Den åbne flaske, der snart taber smagen, og hvad den kan bruges til."""

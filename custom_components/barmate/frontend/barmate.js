@@ -13,7 +13,7 @@ import { SEASONS, DAYS, HATS, season, seasonal, garland, falling, stand } from "
 const { esc, icon } = A, CSS_escape = (s) => String(s).replace(/["\\]/g, "\\$&");
 const VIEWS = ["bar", "drinks", "mix", "wheel", "wishes", "stock"], VIEW_ICON = { bar: "bar", drinks: "drinks", mix: "mix", wheel: "wheel", wishes: "wish", stock: "stock" };
 const ALCOHOL = ["spirit", "liqueur", "wine"], SHELVES = [["bottles", ALCOHOL], ["mixers", ["mixer"]], ["fresh", ["fresh"]]], CAP = 40;
-const ONCE = ["itemsave", "itemdel", "foundsave", "pastego", "mixsave", "wishadd", "wishdel", "finish", "one", "tick", "recdel", "shop", "want", "setsave", "undo", "mmhide", "wipe", "open", "settings", "sign", "partyshop", "gueston", "guestoff", "guestnew", "served", "personsave", "persondel", "pstar", "keepersave", "recipesave", "codefind", "gmdel", "gmax", "putby", "putend", "tastego", "tasteend", "tasteoff", "rackup", "rackdown", "racksave", "rackdel", "drank", "istar", "billpeople", "billdel"], FORMS = ["guide", "item", "paste", "settings", "savemix", "found", "party", "person", "keeper", "recipe", "getrecipe", "code", "photos", "rack", "newtasting"];
+const ONCE = ["itemsave", "itemdel", "foundsave", "pastego", "mixsave", "wishadd", "wishdel", "finish", "one", "tick", "recdel", "shop", "want", "setsave", "undo", "mmhide", "wipe", "open", "settings", "sign", "partyshop", "gueston", "guestoff", "guestnew", "served", "personsave", "persondel", "pstar", "keepersave", "recipesave", "codefind", "gmdel", "gmax", "putby", "putend", "tastego", "tasteend", "tasteoff", "rackup", "rackdown", "racksave", "rackdel", "drank", "istar", "billpeople", "billdel", "billshop"], FORMS = ["guide", "item", "paste", "settings", "savemix", "found", "party", "person", "keeper", "recipe", "getrecipe", "code", "photos", "rack", "newtasting"];
 const ALWAYS = ["strong", "wine", "mixers", "fresh"]; // vises også tomme, så en ny bar ved, hvad der kan stå hvor
 const CATALOG = new URL("./catalog.json", import.meta.url).href;
 let catalog;
@@ -357,9 +357,16 @@ class BarMatePanel extends Base {
       <div class="count"><span>${t("bill_people")}</span><button class="round s" data-a="billpeople" data-v="-1" aria-label="${t("less")}: ${t("bill_people")}">${icon("minus")}</button><b>${b.people}</b><button class="round s" data-a="billpeople" data-v="1" aria-label="${t("more")}: ${t("bill_people")}">${icon("plus")}</button></div>
       <div class="form"><label>${t("bill_extra")}<input id="bx" data-c="billextra" inputmode="decimal" value="${x.extra ? esc(this.plain(x.extra)) : ""}"></label></div>
       ${who.length ? `<h3>${t("bill_who")}</h3><ul class="ings">${who.map((w) => `<li style="display:block"><b>${esc(w.name)}</b> · ${this.nf(w.n)} ${t("y_drinks", { n: w.n })} · ${esc(this.money(w.worth))}</li>`).join("")}${b.rest >= 0.5 ? `<li style="display:block">${t("bill_rest")} · ${esc(this.money(b.rest))}</li>` : ""}</ul>` : ""}
-      ${drinks.length ? `<h3>${t("bill_drinks")}</h3><ul class="ings">${drinks.map(([id, n]) => `<li style="display:block">${n} × ${esc(this.billName(id))}</li>`).join("")}</ul>` : ""}<p class="hint">${t("bill_note")}</p>
+      ${drinks.length ? `<h3>${t("bill_drinks")}</h3><ul class="ings">${drinks.map(([id, n]) => `<li style="display:block">${n} × ${esc(this.billName(id))}</li>`).join("")}</ul>` : ""}${this.billBuy(x)}<p class="hint">${t("bill_note")}</p>
       <div class="acts end"><button class="btn big" data-a="billcopy">${t("bill_copy")}</button><button class="btn ghost" data-a="billdel">${icon("trash")} ${t(s.sure ? "del_sure" : "del")}</button></div>`;
   }
+  // Det, der blev hældt op af i aften, og som nu er tomt eller næsten tomt. MenuMate passer selv på sine varer.
+  billLow(x) { return this.s.bar.items.filter((i) => (x.poured || {})[i.id] && L.isLow(this.cat, i, this.s.bar.settings.low)); }
+  billBuy(x) {
+    const { t } = this, low = this.billLow(x); if (!Object.keys(x.poured || {}).length) return "";
+    return `<h3>${t("bill_buy")}</h3>${low.length ? `<ul class="ings">${low.map((i) => `<li style="display:block"><b>${esc(i.name)}</b> · ${t(i.left > 0 ? "bill_low" : "bill_empty")}</li>`).join("")}</ul><div class="acts"><button class="btn" data-a="billshop">${this.s.links.shopping ? `${icon("cart")} ${t("fest_list")}` : t("fest_copy")}</button></div>` : `<p>${t("bill_enough")}</p>`}`;
+  }
+  shopName(i) { return this.cat.kinds[i.kind].u !== "cl" || /\d\s*(cl|ml|l|liter)(?![\p{L}])/iu.test(i.name) ? i.name : `${i.name.slice(0, 68)} ${this.nf(i.size, 2)} cl`; }
   billText(s) {
     const { t } = this, b = this.billOf(s), { x } = b;
     return [`${this.s.bar.settings.name || "BarMate"} · ${this.billDay(x)}`, ...Object.entries(x.drinks).map(([id, n]) => `${n} × ${this.billName(id)}`), "", `${t("bill_total")}: ${this.money(b.total)}`, `${t("bill_split", { n: b.people })}: ${this.money(b.each)}`, ...(x.who.length ? ["", ...x.who.map((w) => `${w.name}: ${this.nf(w.n)} ${t("y_drinks", { n: w.n })} · ${this.money(w.worth)}`)] : [])].join("\n");
@@ -539,7 +546,7 @@ class BarMatePanel extends Base {
       ${k.u === "cl" ? `<label>${t("size")}<input id="is" name="size" inputmode="decimal" value="${this.plain(i.size)}"></label><label>${t("count")}<input id="ic" name="count" inputmode="numeric" value="${s.count}"></label><label class="wide">${t("open")} <output id="lvo">${Math.round(s.lvl * 100)} %</output><input id="il" name="lvl" type="range" min="0" max="100" step="1" value="${Math.round(s.lvl * 100)}"></label>${s.lvl < 1 && s.count > 0 ? `<label>${t("opened")}<input id="io" name="opened" type="date" max="${L.today()}" value="${esc(i.opened || "")}"></label>` : ""}<label>${t("price")}${i.est ? ` (${t("est")})` : ""}<input id="ip" name="price" inputmode="decimal" value="${i.price != null ? this.plain(i.price) : ""}"></label>${k.abv ? `<label>${t("abv")}<input id="ia" name="abv" inputmode="decimal" value="${this.plain(i.abv ?? k.abv)}"></label>` : ""}` : k.u === "stk" ? `<label>${t("amount")}<input id="ic" name="count" inputmode="decimal" value="${this.plain(s.count)}"></label>` : `<label class="check wide"><input type="checkbox" name="there" ${s.count > 0 ? "checked" : ""}> ${t("is_there")}</label>`}${k.u === "cl" ? `<label class="check wide"><input type="checkbox" name="keep" ${i.keep ? "checked" : ""}><span>${t("keep")}<small class="hint">${t("keep_hint")}</small></span></label>` : ""}${k.u === "cl" ? `<details class="wide more" ${s.more || ["from", "grape", "year", "about", "note"].some((f) => i[f]) ? "open" : ""}><summary>${t("more_info")}</summary><div class="fields"><label>${t("from")}<input name="from" maxlength="60" value="${esc(i.from || "")}" autocomplete="off"></label>${k.g === "wine" ? `<label>${t("vintage")}<input name="year" inputmode="numeric" maxlength="4" value="${i.year || ""}" autocomplete="off"></label><label class="wide">${t("grape")}<input name="grape" maxlength="80" value="${esc(i.grape || "")}" autocomplete="off"></label>` : ""}<label class="wide">${t("label_says")}<textarea name="about" rows="2" maxlength="400">${esc(i.about || "")}</textarea></label><label class="wide">${t("my_note")}<textarea name="note" rows="2" maxlength="300">${esc(i.note || "")}</textarea></label></div></details>` : ""}</div>
       <div class="acts end"><button class="btn big">${t("save")}</button>${this.fileBtn("iphoto", t(pic ? "new_photo" : "add_photo"))}${i.id && !i.code && k.u === "cl" ? `<button type="button" class="btn ghost" data-a="codelink" data-v="${esc(i.id)}">${t("code_add")}</button>` : ""}${i.id ? `<button type="button" class="btn ghost" data-a="itemdel">${icon("trash")} ${t(s.sure ? "del_sure" : "del")}</button>` : ""}</div></form>`;
   }
-  canScan() { return this.backend.ownAi || (this.s.links.ai.length > 0 && !!this.s.bar.settings.ai); }
+  canScan() { return this.s.links.ai.length > 0 && !!this.s.bar.settings.ai; }
   plain(n) { return String(n).replace(".", this.t.lang === "da" ? "," : "."); }
   s_add(s) {
     const { t } = this;
@@ -720,6 +727,12 @@ class BarMatePanel extends Base {
       case "bill": return this.open({ type: "bill" });
       case "billpeople": { const b = this.billOf(s); return b && this.billSave(s, { people: Math.min(99, Math.max(1, b.people + +v)) }); }
       case "billcopy": { const text = this.billText(s); try { await navigator.clipboard.writeText(text); this.toast(t("copied")); } catch { this.toast(text, null, 12000); } return; }
+      case "billshop": {
+        const b = this.billOf(s), list = b ? this.billLow(b.x).map((i) => this.shopName(i)) : []; if (!list.length) return;
+        if (!this.s.links.shopping) { try { await navigator.clipboard.writeText(list.join("\n")); this.toast(t("copied")); } catch { this.toast(list.join(", "), null, 12000); } return; }
+        for (let i = 0; i < list.length; i += 30) if (!(await this.send("shop", { items: list.slice(i, i + 30) }))) return;
+        this.toast(t("on_list")); return;
+      }
       case "billdel": if (!s.sure) { s.sure = true; return this.drawSheet(); } { const x = await this.send("remove", { what: "nights", id: s.id }); if (x) { this.closeSheet(); this.gone(x); } return; }
       case "tastenew": return this.open({ type: "newtasting" });
       case "tastego": { const samples = String(form.get("list")).split("\n").map((x) => x.trim()).filter(Boolean); if (samples.length < 2) return this.toast(t("e_samples"), null, 5000); if (await this.send("tasting", { do: "start", name: form.get("name").trim(), samples, blind: !!form.get("blind") })) this.open({ type: "tasting" }); return; }

@@ -98,7 +98,29 @@ async def run(page: Any, house: Any, base: str) -> None:
     await panel.locator("#bx").press("Tab")
     await panel.locator(".sheet.bill .figs", has_text="20").wait_for()
     await panel.evaluate("(el) => el.quick()")
+    # Når flasken er ved at være tom, kan den komme på indkøbslisten eller kopieres
+    sheet = panel.locator(".sheet.bill")
+    await sheet.get_by_text("Der er nok tilbage").wait_for()
+    assert not await panel.locator("[data-a=billshop]").count()
+    await do("make", recipe="gin_tonic", servings=1, used=[{"id": gin, "amt": 55}])
     await panel.locator("[data-a=close]").first.click()
+    await panel.locator("[data-a=bill]").click()
+    await sheet.locator("li", has_text="Prøvegin").get_by_text("næsten tom").wait_for()
+    await shot("regnskab-koeb", page)
+    await panel.locator("[data-a=billshop]").click()
+    await panel.locator(".toast").wait_for()
+    await panel.locator("[data-a=close]").first.click()
+    # Vinduet, alle Mate-apps deler: godnat og sundhedstjek
+    await panel.locator("[data-a=hub]").first.click()
+    hub = page.locator("dialog[open]").last
+    await hub.locator("[data-v=sleep]").click()
+    await hub.locator("h3", has_text="I morgen").wait_for()
+    await shot("godnat", page)
+    await hub.locator("[data-a=go][data-v=home]").first.click()
+    await hub.locator("[data-v=health]").click()
+    await hub.locator("[data-a=go][data-v=health]").click()  # tjek igen
+    await hub.locator(".row b").first.wait_for()
+    await shot("sundhedstjek", page)
     assert not bad, bad
     await guest.context.close()
     await do("guest", on=False)
