@@ -96,7 +96,11 @@ BarMate virker alene. Har du de andre, finder de selv hinanden.
 
 - Giv kontakten *BarMate Bar* et område, og sæt den ind i 3D-huset. Når du tænder den, åbner baren og starter den scene, du har valgt.
 
+Under flaskerne kan du se et indkøbsforslag på op til tre varer, når de giver mindst to nye muligheder. Appen undersøger kombinationer blandt 12 relevante varer. Den regner på én drink ad gangen.
+
 ## ✨ Alle Mate-apps under ét
+
+Åbn **✨ → Tilpas forsiden**. Vælg favoritter, stor tekst, enkel visning, dagens plan og månedens besparelse. Valgene gælder alle opdaterede Mate-apps for din bruger i denne browser. Enkel visning gemmer de øvrige genveje under **Alle funktioner**. Brug **Nulstil visning** for at vende tilbage.
 
 Tryk på ✨ øverst. Menuen er den samme i alle syv apps og viser kun det, dine apps kan bruge.
 

@@ -96,7 +96,11 @@ BarMate works on its own. If you have the others, they find each other.
 
 - Give the switch *BarMate Bar* an area and place it in the 3D home. Turning it on opens the bar and starts the scene you have chosen.
 
+Your stock page can suggest up to three purchases when they unlock at least two drinks. It checks combinations among 12 candidate products, calculating one drink at a time.
+
 ## ✨ All Mate apps in one
+
+Open **✨ → Customize home** to choose favorites, large text, simple view, today’s schedule and monthly savings. These settings apply across updated Mate apps for your account in this browser. Simple view puts remaining shortcuts under **All tools**. Use **Reset layout** to return to defaults.
 
 Tap ✨ at the top. The menu is the same in all seven apps and only shows what your apps can use.
 

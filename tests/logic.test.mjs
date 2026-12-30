@@ -230,3 +230,16 @@ test("festskærmen har alle tekster på begge sprog", () => {
   const js = fs.readFileSync(new URL("../custom_components/barmate/frontend/barmate.js", import.meta.url), "utf8"), t = translator("da");
   for (const [, k] of js.matchAll(/\bt\("([a-z0-9_]+)"/g)) assert.ok(t.has(k), k);
 });
+
+test("Indkøbsforslaget tæller nye valgmuligheder, ikke drinks der allerede kan laves", () => {
+  const recipes = [{id:"one",ing:[["gin",2]]},{id:"two",ing:[["gin",2],["vodka",2]]},{id:"water",ing:[["water",1]]}];
+  const idea = L.basketIdeas(cat, [], recipes);
+  assert.deepEqual(idea.ids, ["one","two"]);
+  assert.deepEqual(idea.kinds.sort(), ["gin","vodka"]);
+  assert.equal(L.basketIdeas(cat, full, recipes), null);
+  const items = full.filter((i) => ["gin", "vodka"].includes(i.kind));
+  const before = structuredClone(items);
+  const suggestion = L.basketIdeas(cat,items,cat.recipes);
+  assert.ok(suggestion.kinds.length <= 3);
+  assert.deepEqual(items, before);
+});

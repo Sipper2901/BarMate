@@ -1,5 +1,7 @@
 // Al tekst på skærmen: [dansk, engelsk]
 const T = {
+  basket_idea: ["Indkøbsforslag til {n} nye drinks", "Shopping idea for {n} new drinks"],
+  basket_note: ["Med én standardpakke af hver kan du vælge mellem disse drinks. Beregnet én ad gangen.", "With one standard pack of each you can choose from these drinks. Calculated one at a time."],
   bar: ["Baren", "Bar"], drinks: ["Drinks", "Drinks"], mix: ["Mix", "Mix"], wheel: ["Hjulet", "Wheel"], wishes: ["Ønsker", "Wishes"], stock: ["Lager", "Stock"],
   bottles: ["Flasker", "Bottles"], mixers: ["Juice, sirup og sodavand", "Juice, syrup and soda"], fresh: ["Frugt og tilbehør", "Fruit and extras"], from_mm: ["fra MenuMate", "from MenuMate"],
   add: ["Tilføj", "Add"], close: ["Luk", "Close"], save: ["Gem", "Save"], cancel: ["Fortryd", "Cancel"], del: ["Slet", "Delete"], back: ["Tilbage", "Back"], next: ["Næste", "Next"], done: ["Færdig", "Done"], undo: ["Fortryd", "Undo"],
