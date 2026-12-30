@@ -27,7 +27,7 @@
 
 ⭐ **Tasting.** Guests give stars from their own phones, blind if you like, and the night gets a winner. The scores are hidden until you finish. The results are kept, so you can find the winner again next time you shop.
 
-🧾 **The night's bill.** See what was drunk while the bar was open, what it cost, and what each person owes if you split it. Add snacks too, and copy the bill into a message. It is worked out from the prices of the bottles and is found under *Wishes*.
+🧾 **The night's bill.** See what was drunk while the bar was open, what it cost, and what each person owes if you split it. Add snacks too, and copy the bill into a message. At the bottom are the bottles from the night that are empty or running low, so you can put them on the shopping list with one tap. It is worked out from the prices of the bottles and is found under *Wishes*.
 
 📝 **Your own drinks.** Write a recipe, edit it later, or make your own version of one of the 114. Send it to a friend as text or a QR code.
 
@@ -109,6 +109,8 @@ Tap ✨ at the top. The menu is the same in all seven apps and only shows what y
 - 📅 **The week ahead.** Bins, appointments, tasks, dinners, birthdays and warranties for the next seven days. Choose a phone to get it as one weekly message too.
 - ↩️ **Undo.** When you delete something, a button right afterwards puts it back.
 - 🚀 **Get started.** See what the app has found in your Home Assistant and set it up with one tap.
+- 🌙 **Good night.** The last things before bed: what is open or switched on, what happens tomorrow, and what needs to come out of the freezer.
+- 🩺 **Health check.** One tap shows whether all your apps are well and what you can do if something isn't. If an app can't save or fetch data for a day, you're told on the phone you choose.
 - 💾 **Backup of all apps.** One tap gives you one file with everything from all your Mate apps, including photos, receipts and 3D models. When you import it again, you first see what is in it and choose which apps to use it for. Passwords and keys are not included. Keep the file where only you can get to it.
 - 🗓️ **Automatic backup.** Switch it on, and a backup is saved every week in the folder `mates_backup` next to your configuration. The four newest are kept. Tap *Try* to see whether one works without changing anything. Download a copy to your computer now and then, because the folder is on the same disk.
 

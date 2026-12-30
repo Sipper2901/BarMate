@@ -15,7 +15,9 @@ async def test_bestillinger_i_dagens_overblik(hass) -> None:
     assert mates.ask(hass, "today") == {"barmate": []}
     mate.bar.data["wishes"].append({"id": "a", "who": "Anna", "order": True, "text": "Gin"})
     assert mates.ask(hass, "today") == {"barmate": []}  # baren er lukket
+    assert mates.ask(hass, "night") == {"barmate": []}
     mate.open = True
+    assert mates.ask(hass, "night")["barmate"][0]["text"] == "The bar is still open"
     row = mates.ask(hass, "today")["barmate"][0]
     assert row["text"].startswith("1 drink") and row["note"] == "Anna"
     assert await hass.config_entries.async_unload(entry.entry_id)

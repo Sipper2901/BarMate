@@ -162,6 +162,10 @@
     "ai": {
       "title": "BarMate mangler sin AI",
       "description": "{entity} er valgt som AI i BarMate, men den findes ikke mere. Vælg en anden i BarMates indstillinger."
+    },
+    "disk": {
+      "title": "BarMate kan ikke gemme",
+      "description": "Disken er fuld, eller der kan ikke skrives på den. Det, du ændrer i Mate-apps'ene nu, kan gå tabt. Se efter lageret under Indstillinger → System → Lager."
     }
   }
 }

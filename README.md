@@ -27,7 +27,7 @@
 
 ⭐ **Smagning.** Gæsterne giver stjerner fra deres egen telefon, også som blindsmagning, og aftenen får en vinder. Stillingen er skjult, til I slutter. Resultaterne bliver gemt, så I kan finde vinderen igen næste gang, I handler.
 
-🧾 **Aftenens regnskab.** Se, hvad der blev drukket, mens baren var åben, hvad det kostede, og hvad hver skal betale, hvis I deler. Læg også snacks til, og kopiér regnskabet til en besked. Det regnes ud fra flaskernes priser og ligger under *Ønsker*.
+🧾 **Aftenens regnskab.** Se, hvad der blev drukket, mens baren var åben, hvad det kostede, og hvad hver skal betale, hvis I deler. Læg også snacks til, og kopiér regnskabet til en besked. Nederst står de flasker fra aftenen, der er tomme eller næsten tomme, så du kan sætte dem på indkøbslisten med ét tryk. Det regnes ud fra flaskernes priser og ligger under *Ønsker*.
 
 📝 **Egne drinks.** Skriv din egen opskrift, ret den bagefter, eller lav din egen udgave af en af de 114. Send den til en ven som tekst eller QR-kode.
 
@@ -109,6 +109,8 @@ Tryk på ✨ øverst. Menuen er den samme i alle syv apps og viser kun det, dine
 - 📅 **Ugens overblik.** Affald, aftaler, opgaver, aftensmad, fødselsdage og garanti de næste syv dage. Vælg en telefon, så kommer det også som én besked om ugen.
 - ↩️ **Fortryd.** Når du sletter noget, er der en knap til at lægge det tilbage lige bagefter.
 - 🚀 **Kom i gang.** Se, hvad appen selv har fundet i dit Home Assistant, og sæt det op med ét tryk.
+- 🌙 **Godnat.** Det sidste, før I går i seng: hvad der er åbent eller tændt, hvad der sker i morgen, og hvad der skal op af fryseren.
+- 🩺 **Sundhedstjek.** Ét tryk viser, om alle apps har det godt, og hvad du kan gøre, hvis noget driller. Kan en app ikke gemme eller hente data i et døgn, får du besked på den telefon, du vælger.
 - 💾 **Backup af alle apps.** Ét tryk giver én fil med det hele fra alle dine Mate-apps, også fotos, kvitteringer og 3D-modeller. Når du henter den ind igen, ser du først, hvad der er i den, og vælger, hvilke apps den skal bruges til. Adgangskoder og nøgler er ikke med. Gem filen et sted, hvor kun du kan komme til den.
 - 🗓️ **Backup af sig selv.** Slå det til, så bliver der gemt en backup hver uge i mappen `mates_backup` ved siden af din opsætning, og de fire nyeste bliver gemt. Tryk *Prøv*, så ser du, om den kan bruges, uden at noget bliver ændret. Tag en kopi ned på din computer en gang imellem, for mappen ligger på den samme disk.
 
