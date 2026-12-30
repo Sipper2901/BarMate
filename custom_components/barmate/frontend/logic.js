@@ -359,3 +359,29 @@ export function goodWith(cat, { tags = [], kind = "" }) {
   for (const [tag, food] of [["dessert", "dessert"], ["hot", "winter"], ["bitter", "snacks"], ["tropical", "spicy"], ["strong", "beef"], ["creamy", "dessert"], ["sour", "fish"], ["fresh", "chicken"], ["sweet", "dessert"], ["bubbly", "snacks"]]) if (tags.includes(tag)) return food;
   return null;
 }
+
+// Vælg op til tre varer ud fra de manglende ingredienser. Tjek hver drink separat.
+export function basketIdeas(cat, items, recipes) {
+  const options = [];
+  for (const r of recipes) {
+    const { missing } = plan(cat, items, r);
+    if (missing.length && missing.length <= 3 && missing.every((k) => cat.kinds[k])) options.push({ r, missing });
+  }
+  const scores = new Map();
+  for (const { missing } of options) {
+    for (const k of missing) scores.set(k, (scores.get(k) || 0) + 1 / missing.length);
+  }
+  // Begræns søgningen på telefoner med store opskriftssamlinger.
+  const top = [...scores.keys()].sort((a, b) => scores.get(b) - scores.get(a)).slice(0, 12);
+  let best = [], count = 0;
+  function choose(start, kinds) {
+    const n = options.filter(({ missing }) => missing.every((k) => kinds.includes(k))).length;
+    if (n > count || (n === count && kinds.length < best.length)) { best = kinds; count = n; }
+    if (kinds.length < 3) for (let i = start; i < top.length; i++) choose(i + 1, [...kinds, top[i]]);
+  }
+  choose(0, []);
+  if (best.length < 2) return null;
+  const stock = [...items, ...best.map((kind) => ({ kind, id: "idea-" + kind, left: cat.kinds[kind].size || 1 }))];
+  const ids = options.filter(({ r }) => plan(cat, stock, r).ok).map(({ r }) => r.id);
+  return ids.length >= 2 ? { kinds: best, ids } : null;
+}
