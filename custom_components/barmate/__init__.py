@@ -253,7 +253,7 @@ async def _tasting(mate: BarMate, data: dict[str, Any]) -> None:
 
 async def _split(mate: BarMate, data: dict[str, Any]) -> None:
     """Hvor mange der deler aftenens regning, og hvad der ellers er købt."""
-    mate.bar.split(data["id"], data["people"], data["extra"])
+    mate.bar.split(data["id"], data.get("people"), data.get("extra"))
     await mate.changed()
 
 

@@ -111,8 +111,12 @@ class Nights:
             one["worth"] = max(0.0, round(one["worth"] + part, 2))
         night["who"] = [w for w in night["who"] if w["n"]]
 
-    def split(self, key: Any, people: Any, extra: Any) -> None:
-        """Hvor mange der deler, og hvad der ellers er købt."""
+    def split(self, key: Any, people: Any = None, extra: Any = None) -> None:
+        """Hvor mange der deler, og hvad der ellers er købt. None ændrer ikke noget."""
         if (night := self._night(key)) is None:
             raise KeyError("night")
-        night.update(people=int(_sum(people, 999)), extra=_sum(extra, 1e6))
+        new = {
+            "people": night["people"] if people is None else int(_sum(people, 999)),
+            "extra": night["extra"] if extra is None else _sum(extra, 1e6),
+        }
+        night.update(new)

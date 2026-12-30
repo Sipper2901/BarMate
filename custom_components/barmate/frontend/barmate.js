@@ -364,7 +364,12 @@ class BarMatePanel extends Base {
     const { t } = this, b = this.billOf(s), { x } = b;
     return [`${this.s.bar.settings.name || "BarMate"} · ${this.billDay(x)}`, ...Object.entries(x.drinks).map(([id, n]) => `${n} × ${this.billName(id)}`), "", `${t("bill_total")}: ${this.money(b.total)}`, `${t("bill_split", { n: b.people })}: ${this.money(b.each)}`, ...(x.who.length ? ["", ...x.who.map((w) => `${w.name}: ${this.nf(w.n)} ${t("y_drinks", { n: w.n })} · ${this.money(w.worth)}`)] : [])].join("\n");
   }
-  async billSave(s, people, extra) { const b = this.billOf(s); if (!b) return; await this.send("split", { id: b.x.id, people, extra }); if (this.sheet === s) this.drawSheet(); }
+  // Kun det, der er ændret, bliver sendt, og kun tallene bliver tegnet om. Ellers kunne to hurtige ændringer slette hinanden
+  async billSave(s, change) {
+    const b = this.billOf(s); if (!b) return; await this.send("split", { id: b.x.id, ...change }); if (this.sheet !== s || !this.billOf(s)) return;
+    const o = this.$(".over"), fresh = document.createElement("div"); fresh.innerHTML = this.s_bill(s);
+    for (const at of [".figs", ".count b"]) o.querySelector(at).innerHTML = fresh.querySelector(at).innerHTML;
+  }
   // ---- årets bar ----
   money(v) { try { return v.toLocaleString(this.t.lang === "da" ? "da-DK" : "en-GB", { style: "currency", currency: this.backend.currency, maximumFractionDigits: 0 }); } catch { return this.nf(v, 0); } }
   s_year(s) {
@@ -713,7 +718,7 @@ class BarMatePanel extends Base {
       case "tvcopy": try { await navigator.clipboard.writeText(s.tv); this.toast(t("copied")); } catch { this.toast(s.tv, null, 12000); } return;
       case "tasting": return this.open({ type: this.s.tasting ? "tasting" : "newtasting" });
       case "bill": return this.open({ type: "bill" });
-      case "billpeople": { const b = this.billOf(s); return b && this.billSave(s, Math.min(99, Math.max(1, b.people + +v)), b.x.extra); }
+      case "billpeople": { const b = this.billOf(s); return b && this.billSave(s, { people: Math.min(99, Math.max(1, b.people + +v)) }); }
       case "billcopy": { const text = this.billText(s); try { await navigator.clipboard.writeText(text); this.toast(t("copied")); } catch { this.toast(text, null, 12000); } return; }
       case "billdel": if (!s.sure) { s.sure = true; return this.drawSheet(); } { const x = await this.send("remove", { what: "nights", id: s.id }); if (x) { this.closeSheet(); this.gone(x); } return; }
       case "tastenew": return this.open({ type: "newtasting" });
@@ -851,7 +856,7 @@ class BarMatePanel extends Base {
     else if (["codephoto", "qrphoto"].includes(c) && el.files[0]) { const qr = c === "qrphoto", file = el.files[0]; el.value = ""; const text = await readFile(file, qr).catch(() => ""); if (this.sheet === s) return qr ? this.gotRecipe(text) : this.findCode(text); }
     else if (c === "tastepick") { const box = this.shadowRoot.getElementById("tl"); if (el.value) box.value = `${box.value.trim() ? `${box.value.trim()}\n` : ""}${el.value}`; el.value = ""; }
     else if (c === "billpick") { s.id = el.value; s.sure = false; this.drawSheet(); }
-    else if (c === "billextra") { const b = this.billOf(s), n = el.value.trim() ? L.num(el.value) : 0; if (n == null || n < 0 || n > 1e6) return this.toast(this.t("e_amount")); this.billSave(s, b.people, n); }
+    else if (c === "billextra") { const n = el.value.trim() ? L.num(el.value) : 0; if (n == null || n < 0 || n > 1e6) return this.toast(this.t("e_amount")); this.billSave(s, { extra: n }); }
     else if (c === "partyadd") { if (el.value) { s.ids = [...s.ids, el.value]; this.drawSheet(); } }
     else if (c === "prefer") { s.prefer = { ...s.prefer, [el.dataset.k]: el.value }; this.drawSheet(); }
     else if (c === "kind") { const old = this.cat.kinds[s.item.kind]; this.readItem(s); const k = this.cat.kinds[el.value]; if (s.item.size === old.size || k.u !== old.u) s.item.size = k.size; if (k.u !== old.u) { s.count = 1; s.lvl = 1; s.item.left = 1; } delete s.item.abv; s.item.kind = el.value; this.drawSheet(); }

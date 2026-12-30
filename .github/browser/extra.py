@@ -86,6 +86,18 @@ async def run(page: Any, house: Any, base: str) -> None:
     await panel.locator("#bx").press("Tab")
     await panel.locator(".sheet.bill .figs", has_text="25").wait_for()
     await shot("regnskab", page)
+    # På et langsomt net må den ene ændring ikke slette den anden eller det, der bliver skrevet
+    await panel.evaluate("""(el) => { const real = el.backend.do.bind(el.backend);
+        el.backend.do = async (...x) => {
+            await new Promise((go) => setTimeout(go, 700)); return real(...x); };
+        el.quick = () => { el.backend.do = real; }; }""")
+    await panel.locator("[data-a=billpeople][data-v='1']").click()
+    await panel.locator("#bx").fill("40")
+    await asyncio.sleep(1)
+    assert await panel.locator("#bx").input_value() == "40"
+    await panel.locator("#bx").press("Tab")
+    await panel.locator(".sheet.bill .figs", has_text="20").wait_for()
+    await panel.evaluate("(el) => el.quick()")
     await panel.locator("[data-a=close]").first.click()
     assert not bad, bad
     await guest.context.close()

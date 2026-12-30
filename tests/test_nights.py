@@ -66,6 +66,9 @@ def test_del_regningen_og_backup() -> None:
     _make(bar, [])
     bar.split("a", "4", "50.5")
     assert (bar.night()["people"], bar.night()["extra"]) == (4, 50.5)
+    bar.split("a", people=3)  # to skærme må gerne ændre hver sit
+    bar.split("a", extra=20)
+    assert (bar.night()["people"], bar.night()["extra"]) == (3, 20)
     for bad in (("x", 1, 1), ("a", -1, 0), ("a", 1, "nan")):
         with pytest.raises((KeyError, ValueError)):
             bar.split(*bad)
