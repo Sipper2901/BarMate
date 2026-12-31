@@ -189,6 +189,18 @@ class BarMate:
         async_dispatcher_send(self.hass, SIGNAL)
         mates.news(self.hass, DOMAIN)
 
+    def pairing(self, dish: str) -> list[str]:
+        match = self.bar.pair_food(dish, self.extra) or {}
+        choices = [self.title(r) for r in match.get("drinks", [])]
+        if bottle := match.get("bottle"):
+            choices.insert(0, bottle["name"])
+        zero = next((self.title(r) for r in self.ready() if "zero" in r["tags"]), "")
+        if zero:
+            choices.append(
+                ("Alkoholfrit · " if self.language() == "da" else "Alcohol-free · ") + zero
+            )
+        return choices
+
     @callback
     def join(self) -> None:
         """Sig til de andre Mate-apps, at baren er her."""
@@ -199,6 +211,7 @@ class BarMate:
                 "BarMate",
                 "/barmate",
                 today=self.for_today,
+                pairing=self.pairing,
                 night=self.for_night,
                 trip=self.trip,
                 party=self.party,
