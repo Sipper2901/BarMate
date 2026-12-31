@@ -259,3 +259,9 @@ Open **Get started → Try demo** to practice with fictional data. Close the dem
 ### Transfer your view
 
 Under **Get started → Transfer or reset view**, download shortcuts, mode, text size and contrast as JSON. Load the file in the same app on another device. No lists or user IDs are included. Undo a transfer or reset while the planner is open.
+
+## Planner and personal data
+
+Optionally sync your view and family profiles across devices on your account. Nicknames, interests and tastes are shared across Mate apps for the same user. List drafts stay in the browser. Under **Local backup**, export or restore an individual list. The file contains private text. Restoring turns off sync for that list.
+
+In **Free play**, taste, replay the reaction, practice a recipe and mix again without consuming stock. The 36 reactions depend on ingredients, technique and tasting score. Party suggestions use guest counts, taste, stock and budget. Use the under-18 group for unknown ages and check labels.

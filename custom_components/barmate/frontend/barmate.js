@@ -226,12 +226,18 @@ class BarMatePanel extends Base {
   // ---- bland selv ----
   mixTotal() { return this.u.mix.reduce((s, [k, a]) => s + (this.cat.kinds[k].u === "cl" ? a : this.cat.kinds[k].u === "stk" ? a * (this.cat.kinds[k].cl || 0) : 0), 0); }
   mix() {
+    const owner=this._hass?.user?.id;
+    if(owner && this.mixOwner!==owner){
+      if(this.mixOwner){this.u.mix=[]; this.u.shake=0; this.u.stir=this.u.fizz=false;}
+      this.mixOwner=owner;
+      try { this.u.mine=localStorage.getItem("barmate.play."+owner)!=="free"; } catch { /* optional */ }
+    }
     const { t, u } = this, [key, groups] = SHELVES.find((s) => s[0] === u.mixTab), kinds = this.cat.kinds, own = this.shelfItems(groups);
     const list = u.mine ? own.map((i) => ({ kind: i.kind, item: i })).filter((x, i, a) => kinds[x.kind].g !== "fresh" || a.findIndex((y) => y.kind === x.kind) === i) : Object.keys(kinds).filter((k) => k !== "other" && groups.includes(kinds[k].g)).map((k) => ({ kind: k, item: { id: k, name: this.kind(k), kind: k, size: kinds[k].size, left: kinds[k].size } }));
     return `<div class="mixshelf"><div class="bar2"><div class="seg">${SHELVES.map(([k]) => `<button data-a="mixtab" data-v="${k}" aria-pressed="${key === k}">${t(k)}</button>`).join("")}</div><div class="seg"><button data-a="mine" data-v="1" aria-pressed="${u.mine}">${t("my_bottles")}</button><button data-a="mine" data-v="" aria-pressed="${!u.mine}">${t("everything")}</button></div></div>
-      <div class="grid" data-keep="mix-${key}">${list.length ? list.map((x) => this.tile(x.item, `data-hold="${x.kind}"`)).join("") : `<p class="none">${t("empty_shelf")}</p>`}</div><p class="hint">${t("pour_hint")}</p></div>
+      <div class="grid" data-keep="mix-${key}-${u.mine}">${list.length ? list.map((x) => this.tile(x.item, `data-hold="${x.kind}"`)).join("") : `<p class="none">${t("empty_shelf")}</p>`}</div><p class="hint">${u.mine?t("pour_hint"):this.lng==="da"?"Fri leg · Tryk eller hold. Intet trækkes fra lageret.":"Free play · Tap or hold. No stock used."}</p></div>
       <div class="mixer"><div class="glassbox"><div class="stream" hidden></div>${A.shaker(this.mixTotal() / CAP, L.blend(this.cat, u.mix), false)}<output class="total">${this.nf(this.mixTotal())} cl</output></div><div class="mixside"><ul class="inmix">${this.mixRows()}</ul>
-      <div class="acts"><button class="btn alt" data-hold="!shake" id="shakebtn">${this.shakeText()}</button><button class="btn alt" data-a="stir" aria-pressed="${u.stir}">${t(u.stir ? "stirred" : "stir")}</button></div><div class="acts"><button class="btn big" data-a="serve">${t("serve")}</button><button class="btn ghost" data-a="empty">${t("empty")}</button></div></div></div>`;
+      <div class="acts"><button class="btn alt" data-hold="!shake" id="shakebtn">${this.shakeText()}</button><button class="btn alt" data-a="stir" aria-pressed="${u.stir}">${t(u.stir ? "stirred" : "stir")}</button></div><div class="acts"><button class="btn big" data-a="serve">${u.mine?t("serve"):this.lng==="da"?"Smag i Fri leg":"Taste in Free play"}</button><button class="btn ghost" data-a="empty">${t("empty")}</button></div></div></div>`;
   }
   shakeText() { return this.u.shake ? this.t("shaken", { n: this.nf(this.u.shake, 0) }) : this.t("shake"); }
   mixAmount([k, a]) { const u = this.cat.kinds[k].u; return u === "cl" ? `${this.nf(a)} cl` : u === "stk" ? amountText(this.t, this.cat, [k, a]) : `${a}×`; }
@@ -441,10 +447,21 @@ class BarMatePanel extends Base {
     return `<div class="dhead"><div class="pic">${A.photoOr(pic, A.drink(r))}</div><div><h2>${t("skol")} ${esc(this.rn(r))}</h2><p>${t("how_was")}</p><div class="rate">${[1, 2, 3, 4, 5].map((n) => `<button data-a="star" data-v="${n}" aria-label="${n}" aria-pressed="${n <= s.stars}">${icon("star", true)}</button>`).join("")}</div></div></div><div class="acts">${this.fileBtn("dphoto", t(pic ? "new_photo" : "add_photo"))}</div>${s.used.length ? `<label class="check"><input type="checkbox" data-c="take" ${s.take ? "checked" : ""}> ${t("take_stock")}</label>` : ""}${this.s.bar.people?.length ? `<p>${t("for_who")}</p><div class="chips wrap">${this.s.bar.people.map((p) => `<button class="chip" data-a="who" data-v="${esc(p.id)}" aria-pressed="${!!s.who?.includes(p.id)}">${esc(p.name)}</button>`).join("")}</div>` : ""}<div class="acts end"><button class="btn big" data-a="finish">${t("finish")}</button></div>`;
   }
   fileBtn(c, label) { return `<label class="btn ghost">${icon("camera")} ${label}<input type="file" accept="image/*" data-c="${c}" class="file"></label>`; }
+  playActions(x,r) {
+    const t=(da,en)=>this.lng==="da"?da:en;
+    return `<p class="hint">${t("Fri leg · Lageret ændres ikke","Free play · No stock used")}</p>
+      ${r?`<details><summary>${esc(this.rn(r))}</summary>${r.ing.map(ing=>esc(ing[0]==="water"?this.t("hot_water"):this.kind(ing[0]))+" · "+esc(amountText(this.t,this.cat,ing))).join("<br>")}
+      <button class="btn" data-a="practice" data-v="${esc(r.id)}">${t("Erstat med opskriften i Fri leg","Replace with recipe in Free play")}</button></details>`:""}
+      <div class="acts end"><button class="btn big" data-a="close">${this.t("try_again")}</button>
+      <button class="btn alt" data-a="pourout">${t("Ny blanding","New mix")}</button>
+      ${x.total>=2?`<button class="btn ghost" data-a="replay">${t("Vis igen","Replay")}</button>`:""}
+      ${!x.match&&x.stars>=2?`<button class="btn ghost" data-a="savemix">${this.t("save_mix")}</button>`:""}</div>`;
+  }
   s_result(s) {
     const { t } = this, x = s.x, hit = x.match && this.recipe(x.match), near = x.near && this.recipe(x.near), name = hit ? esc(this.rn(hit)) : "";
-    return `<div class="reaction">${this.man(x.mood)}<div><span class="stars">${this.stars(x.stars)}</span><h2>${t(`s_${x.say}`, { x: name, y: x.loose?.length ? esc(this.and(x.loose.map((k) => kindText(t, this.cat, k)))) : "" })}</h2>${near ? `<p>${t("looks_like", { x: esc(this.rn(near)) })}</p>` : ""}${x.total ? `<p class="hint">${this.nf(x.total)} cl · ${this.unitText(x.units)}</p>` : ""}</div></div>
-      <div class="acts end">${hit ? `<button class="btn big" data-a="drink" data-v="${esc(hit.id)}">${t("make_real")}</button>` : x.stars >= 2 ? `<button class="btn big" data-a="savemix">${t("save_mix")}</button>` : ""}<button class="btn ${hit || x.stars >= 2 ? "alt" : "big"}" data-a="close">${t("try_again")}</button>${near ? `<button class="btn ghost" data-a="drink" data-v="${esc(near.id)}">${t("see_recipe")}: ${esc(this.rn(near))}</button>` : ""}<button class="btn ghost" data-a="pourout">${t("pour_out")}</button></div>`;
+    const cue=A.showCue(L.performanceFor(this.u.mix,x,this.u),this.lng);
+    return `<div class="reaction"><div class="act14 move-${cue.motion}">${this.man(cue.mood)}<span aria-hidden="true">${cue.prop}</span><span aria-hidden="true">${cue.prop}</span></div><div><p class="quip14">${esc(cue.line)}</p><span class="stars">${this.stars(x.stars)}</span><h2>${t(`s_${x.say}`, { x: name, y: x.loose?.length ? esc(this.and(x.loose.map((k) => kindText(t, this.cat, k)))) : "" })}</h2>${near ? `<p>${t("looks_like", { x: esc(this.rn(near)) })}</p>` : ""}${x.total ? `<p class="hint">${this.nf(x.total)} cl · ${this.unitText(x.units)}</p>` : ""}</div></div>
+      ${!this.u.mine?this.playActions(x,hit||near):`      <div class="acts end">${hit ? `<button class="btn big" data-a="drink" data-v="${esc(hit.id)}">${t("make_real")}</button>` : x.stars >= 2 ? `<button class="btn big" data-a="savemix">${t("save_mix")}</button>` : ""}<button class="btn ${hit || x.stars >= 2 ? "alt" : "big"}" data-a="close">${t("try_again")}</button>${near ? `<button class="btn ghost" data-a="drink" data-v="${esc(near.id)}">${t("see_recipe")}: ${esc(this.rn(near))}</button>` : ""}<button class="btn ghost" data-a="pourout">${t("pour_out")}</button></div>`}`;
   }
   // ---- fest og gæster ----
   s_party(s) {
@@ -684,13 +701,25 @@ class BarMatePanel extends Base {
       case "recdel": if (!s.sure) { s.sure = true; return this.toast(t("del_sure")); } this.closeSheet(); { const x = await this.send("remove", { what: "recipes", id: s.id }); if (x) this.gone(x); return; }
       case "shop": { if (!this.s.links.shopping) return this.toast(t("no_list")); if (await this.send("shop", { items: v.split(",").map((k) => this.kind(k)) })) this.toast(t("on_list")); return; }
       case "mixtab": u.mixTab = v; return this.render();
-      case "mine": u.mine = !!v; return this.render();
+      case "mine": {
+        u.mine = !!v;
+        try { if(this.mixOwner) localStorage.setItem("barmate.play."+this.mixOwner,u.mine?"own":"free"); } catch { /* optional */ }
+        return this.render();
+      }
+      case "practice": {
+        const r=this.recipe(v);
+        if(!r||u.mine)return;
+        u.mix=[]; u.shake=0; u.fizz=u.stir=false;
+        for(const [k,n] of r.ing) if(this.cat.kinds[k] && n>0) this.mixAdd(k,n);
+        return this.closeSheet();
+      }
+      case "replay": return this.drawSheet();
       case "less": case "more": { const m = u.mix[+v]; if (m) { this.mixAdd(m[0], this.step(m[0]) * (a === "more" ? 1 : -1)); this.mixDraw(); } return; }
       case "stir": if (this.mixTotal() < 1) return this.toast(t("nothing_in")); u.stir = !u.stir; return this.render();
       case "empty": case "pourout": u.mix = []; u.shake = 0; u.stir = u.fizz = false; return s ? this.closeSheet() : this.render();
       case "serve": return this.open({ type: "result", x: L.taste(this.cat, this.recipes, u.mix, { shake: u.shake, stir: u.stir, fizz: u.fizz }) });
       case "savemix": this.open({ type: "savemix" }); return this.shadowRoot.getElementById("mixname").focus();
-      case "mixsave": { const { id: _, ...r } = L.mixRecipe(this.cat, u.mix, u, "", form.get("name").trim()); if (!r.ing.length) return; const ok = await this.send("recipe", { recipe: r }); if (!ok) return; u.mix = []; u.shake = 0; u.stir = u.fizz = false; this.toast(t("saved_mix")); u.view = "drinks"; u.tab = "mine"; this.closeSheet(); return this.openDrink(ok.id); }
+      case "mixsave": { const { id: _, ...r } = L.mixRecipe(this.cat, u.mix, u, "", form.get("name").trim()); if (!r.ing.length) return; const ok = await this.send("recipe", { recipe: r }); if (!ok) return; u.mix = []; u.shake = 0; u.stir = u.fizz = false; this.toast(t("saved_mix")); if(!u.mine)return this.closeSheet(); u.view = "drinks"; u.tab = "mine"; this.closeSheet(); return this.openDrink(ok.id); }
       case "recipeedit": { const r = v && this.recipe(v); return r ? this.editRecipe(r.own ? r : { ...r, name: t("mine_of", { x: this.rn(r) }).slice(0, 60) }, r.own ? r.id : "") : this.editRecipe(); }
       case "ringadd": this.readForm(s); if (s.r.ing.length < L.MAX_ING) s.r.ing.push(["orange_juice", ""]); this.drawSheet(); return this.shadowRoot.getElementById(`rk${s.r.ing.length - 1}`)?.focus();
       case "ringdel": this.readForm(s); s.r.ing.splice(+v, 1); return this.drawSheet();

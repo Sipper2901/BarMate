@@ -243,3 +243,28 @@ test("Indkøbsforslaget tæller nye valgmuligheder, ikke drinks der allerede kan
   assert.ok(suggestion.kinds.length <= 3);
   assert.deepEqual(items, before);
 });
+
+test("Fri leg · reaktionen følger ingredienserne uden lager",()=>{
+  for(const [mix,expected] of [
+    [[["gin",10]],"fire"],
+    [[["cream",4],["lemon_juice",4],["vodka",2]],"sick"],
+    [[["lime_juice",6],["vodka",4]],"sour"],
+    [[["sugar_syrup",5],["vodka",5]],"sweet"]
+  ]){
+    const x=L.taste(cat,cat.recipes,mix);
+    assert.equal(x.mood,expected);
+    assert.match(A.keeper(x.mood),/class="(burst|drip)"/);
+  }
+});
+
+test("Særlige smagsprøver giver forskellige scener og en forklaring på begge sprog",()=>{
+  const keys=new Set();
+  for(const k of Object.keys(cat.kinds)){
+    const mix=[[k,4],["apple_juice",4]];
+    const key=L.performanceFor(mix,L.taste(cat,cat.recipes,mix));
+    keys.add(key);
+    assert.notEqual(A.showCue(key,"da").line,A.showCue(key,"en").line);
+  }
+  assert.ok(keys.size>=20);
+  assert.equal(L.performanceFor([["chili",1]],{mood:"happy"}),"dragon");
+});

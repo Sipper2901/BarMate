@@ -114,7 +114,11 @@ export function keeper(mood = "idle", name = "", hat = {}, look = {}) {
 ${(BEARDS[K.beard]?.(c) || "").replace("{skin}", skin)}
 ${head}
 <path d="M71 ${up ? 88 : 91}c6-5 14-5 20-1M109 ${up ? 87 : 90}c6-4 14-4 20 1" stroke="${K.hair === "scarf" ? "#4a2a1a" : brow}" stroke-width="6" stroke-linecap="round" fill="none"/><path d="M97 104c-5 8-6 13 2 15" stroke="${shade(skin, -0.25)}" stroke-width="4" stroke-linecap="round" fill="none"/><circle cx="70" cy="117" r="7" fill="#ff8a6a" opacity=".45"/><circle cx="130" cy="117" r="7" fill="#ff8a6a" opacity=".45"/>${EYES[e]}${K.extra === "lashes" ? '<path d="m73 99-9-4m11 0-6-7M127 99l9-4m-11 0 6-7" stroke="#2a1230" stroke-width="3.5" stroke-linecap="round"/>' : ""}${GLASSES[K.glasses] || ""}${MOUTH[m]}${K.extra === "earrings" ? '<g fill="none" stroke="#ffd23e" stroke-width="4"><circle cx="47" cy="127" r="7"/><circle cx="153" cy="127" r="7"/></g>' : ""}
-${mood === "fire" ? `<path class="puff" d="M112 142c22-14 40-6 60-20-2 16-8 20-2 32-20-6-38 0-58-12z" fill="#ff7a1a"/><path class="puff" d="M114 143c14-7 26-3 38-10 0 9-4 11 0 18-14-3-24 0-38-8z" fill="#ffd23e"/>` : ""}${mood === "splash" ? `<g fill="#9fdcff"><path d="M60 60c-6 10-8 16 0 18s8-8 0-18zM142 56c-6 10-8 16 0 18s8-8 0-18zM70 150c-5 9-7 14 0 16s7-7 0-16zM132 152c-5 9-7 14 0 16s7-7 0-16z"/></g>` : ""}${mood === "love" ? `<g class="puff" fill="#ff4f7b"><path d="M30 60c-14-10-10-24 0-18 10-6 14 8 0 18zM172 74c-14-10-10-24 0-18 10-6 14 8 0 18z"/></g>` : ""}${mood === "dizzy" ? `<g class="spin" fill="#ffd23e"><circle cx="58" cy="30" r="6"/><circle cx="100" cy="4" r="6"/><circle cx="142" cy="30" r="6"/></g>` : ""}</g>${K.extra === "bowtie" ? `<g fill="${top}" stroke="${shade(top, -0.35)}" stroke-width="2" stroke-linejoin="round"><path d="M100 200 76 188v24zM100 200l24-12v24z"/><circle cx="100" cy="200" r="6"/></g>` : ""}</svg>`;
+${mood==="fire"?`<g class="burst"><path fill="#dc3820" d="M101 142Q126 132 131 111L136 126Q163 116 171 87Q180 111 164 124L194 109Q191 135 175 141Q191 146 196 161Q172 155 163 170Q142 150 125 155Z"/><path class="heat" fill="#ffb521" d="M102 142Q140 140 156 112L150 136L186 122L161 148L174 158L130 149Z"/><path fill="#fff5a8" d="M103 142L150 134L132 144L150 149Z"/><g fill="#ffc638" class="drip"><circle cx="181" cy="85" r="4"/><circle cx="150" cy="90" r="3"/></g></g>`:""}
+${mood==="sick"?`<g class="burst"><ellipse cx="101" cy="143" rx="13" ry="8" fill="#411832"/><path d="M90 143Q100 135 112 143C145 156 143 205 171 221Q165 235 151 228Q137 238 124 222C145 191 94 179 90 143" fill="#86bf38" stroke="#42772b" stroke-width="3"/><path d="M102 146Q133 166 135 198" fill="none" stroke="#daf261" stroke-width="7" stroke-linecap="round"/><g class="drip" fill="#b9dd45"><circle cx="149" cy="187" r="5"/><circle cx="118" cy="203" r="4"/><circle cx="176" cy="235" r="6"/></g></g>`:""}
+${mood==="sour"?'<path class="drip" fill="#69d9ff" d="M72 111q-22 16-11 21t11-21M130 111q22 16 11 21t-11-21"/>':""}
+${mood==="sweet"?'<g class="burst" fill="#fa92d2"><path d="M25 67l5 13 14 2-11 9 2 14-10-8-12 8 3-14-11-9 14-2zM168 43l5 13 14 2-11 9 2 14-10-8-12 8 3-14-11-9 14-2z"/></g>':""}
+${mood === "splash" ? `<g class="drip" fill="#9fdcff"><path d="M60 60c-6 10-8 16 0 18s8-8 0-18zM142 56c-6 10-8 16 0 18s8-8 0-18zM70 150c-5 9-7 14 0 16s7-7 0-16zM132 152c-5 9-7 14 0 16s7-7 0-16z"/></g>` : ""}${mood === "love" ? `<g class="puff" fill="#ff4f7b"><path d="M30 60c-14-10-10-24 0-18 10-6 14 8 0 18zM172 74c-14-10-10-24 0-18 10-6 14 8 0 18z"/></g>` : ""}${mood === "dizzy" ? `<g class="spin" fill="#ffd23e"><circle cx="58" cy="30" r="6"/><circle cx="100" cy="4" r="6"/><circle cx="142" cy="30" r="6"/></g>` : ""}</g>${K.extra === "bowtie" ? `<g fill="${top}" stroke="${shade(top, -0.35)}" stroke-width="2" stroke-linejoin="round"><path d="M100 200 76 188v24zM100 200l24-12v24z"/><circle cx="100" cy="200" r="6"/></g>` : ""}</svg>`;
 }
 export const shaker = (f, col, shaking) => { const y = 176 - 116 * Math.min(1, f); return `<svg class="shaker${shaking ? " go" : ""}" viewBox="0 0 140 190" aria-hidden="true"><clipPath id="shk"><path d="M22 44h96l-14 132a8 8 0 0 1-8 7H44a8 8 0 0 1-8-7z"/></clipPath><path d="M22 44h96l-14 132a8 8 0 0 1-8 7H44a8 8 0 0 1-8-7z" fill="#dfe9f2" opacity=".26"/><g clip-path="url(#shk)"><rect id="liq" x="0" y="${y}" width="140" height="190" fill="${col}"/><rect x="34" y="40" width="9" height="150" fill="#fff" opacity=".35"/></g><path d="M22 44h96l-14 132a8 8 0 0 1-8 7H44a8 8 0 0 1-8-7z" fill="none" stroke="#f3f7fb" stroke-width="3.5"/>${[10, 20, 30, 40].map((c) => `<path d="M${100 - c * 0.02} ${176 - (116 * c) / 40}h9" stroke="#fff" stroke-width="2"/><text x="96" y="${180 - (116 * c) / 40}" text-anchor="end" font-size="10" fill="#fff">${c}</text>`).join("")}${shaking ? `<path d="M20 46 34 14h72l14 32z" fill="#cdd7e0"/><rect x="54" y="2" width="32" height="14" rx="5" fill="#aab7c4"/>` : ""}</svg>`; };
 
@@ -127,3 +131,46 @@ const I = {
   up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", edit: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4", move: "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3", lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3", plus: "M12 5v14M5 12h14", minus: "M5 12h14", x: "M6 6l12 12M18 6 6 18", gear: "M4 7h9m5 0h2M4 17h2m5 0h9M15.5 4.5v5m-7 5v5", cart: "M3 4h3l2.4 11H18l2-8H7M10 20h.01M17 20h.01", camera: "M4 8h4l1.5-3h5L16 8h4v11H4zM12 10.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", star: "m12 4 2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8L7 19l1.1-5.5L4 9.7 9.6 9z", back: "M14 5l-7 7 7 7", check: "M5 12.5 10 17l9-10", undo: "M8 6 4 10l4 4M4 10h10a5 5 0 0 1 0 10h-3", trash: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13", search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20", menu: "M4 7h16M4 12h16M4 17h16",
 };
 export const icon = (k, solid) => `<svg class="ic" viewBox="0 0 24 24" fill="${solid ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${I[k]}"/></svg>`;
+// Each cue has a face, a prop and its own timing. Only fixed assets enter the SVG.
+const cues={
+  empty:["puzzled","❔","float","Hallo? Jeg kan høre mit eget ekko!","Hello? I can hear my own echo!"],
+  sick:["sick","🪣","drop","Hurtigt, en spand!","Quick, a bucket!"],
+  splash:["splash","🫧","pop","Mit forklæde er gennemblødt!","My apron is soaked!"],
+  dragon:["fire","🌶️","jump","Chili! Nu kan jeg tænde grillen!","Chili! I could light the grill!"],
+  jackpot:["love","🏆","jump","Fem stjerner! Den skal på tavlen.","Five stars! Put it on the board."],
+  freeze:["sour","❄️","chill","Brrr! Mit skæg er frosset fast.","Brrr! My beard is frozen solid."],
+  salt:["sour","🌊","drop","Har du tappet havet?","Did you bottle the ocean?"],
+  orbit:["dizzy","🪐","spin","Hele baren er i kredsløb!","The whole bar is in orbit!"],
+  smoke:["puzzled","💨","float","Er det røg fra glasset eller mit skæg?","Is that smoke from the glass or my beard?"],
+  fire:["fire","🔥","jump","Hov! Der røg mine øjenbryn.","Oops! There go my eyebrows."],
+  spin:["dizzy","🌀","spin","Rystede du også gulvet?","Did you shake the floor too?"],
+  coffee:["sweet","☕","chill","Jeg har glemt, hvordan man blinker!","I forgot how to blink!"],
+  bolt:["sweet","⚡","jump","Statisk elektricitet i skægget!","Static in my beard!"],
+  egg:["puzzled","🐣","jump","Var der nogen, der pippede?","Did something just chirp?"],
+  ginger:["splash","💥","jump","Ingefær lige i næsen!","Ginger straight up the nose!"],
+  ocean:["splash","🐟","float","Der svømmer noget i mit blå glas!","Something is swimming in my blue glass!"],
+  sneeze:["sour","💨","jump","Atju! Krydderier i næsen!","Achoo! Spices up my nose!"],
+  choco:["happy","🍫","drop","Desserten er serveret!","Dessert is served!"],
+  mint:["happy","🍃","float","Et frisk pust gennem skægget!","A fresh breeze through my beard!"],
+  garden:["puzzled","🌿","pop","Min urtehave er flyttet ind.","My herb garden moved in."],
+  banana:["dizzy","🍌","spin","Hvem lagde skrællen der?","Who left that peel there?"],
+  soup:["puzzled","🥄","float","Hvor er min suppeske?","Where is my soup spoon?"],
+  bee:["sweet","🐝","spin","Honning! Nu har vi fået selskab.","Honey! Now we have company."],
+  island:["happy","🌴","float","Jeg holder ferie i glasset.","Taking a holiday in this glass."],
+  blush:["love","🍓","pop","Nu bliver jeg helt rød om kinderne!","Now I'm blushing!"],
+  spa:["happy","🥒","float","Agurk på øjnene, tak.","Cucumbers on my eyes, please."],
+  foam:["puzzled","🥛","pop","Se mit nye mælkeskæg!","Check out my milk moustache!"],
+  pop:["love","🎉","pop","Der fløj proppen!","There goes the cork!"],
+  burp:["splash","🫧","float","Bøvs! Undskyld, det var boblerne.","Burp! Sorry, it was the bubbles."],
+  bitter:["sour","😖","chill","Min tunge har sagt op.","My tongue just quit."],
+  tears:["sour","🍋","drop","Min mund er blevet to størrelser mindre!","My mouth just shrank two sizes!"],
+  candy:["sweet","🍬","spin","Mine tænder danser!","My teeth are dancing!"],
+  snooze:["bored","💤","float","Væk mig ved næste omgang.","Wake me for the next round."],
+  twirl:["happy","🥄","spin","En lille dans med barskeen.","A dance with the bar spoon."],
+  applause:["love","👏","jump","Stående bifald fra baren!","A standing ovation from the bar!"],
+  happy:["happy","✨","pop","Den fik smilet frem!","That put a smile on my face!"],
+};
+export function showCue(key,lang) {
+  const [mood,prop,motion,da,en]=cues[key]||cues.happy;
+  return {mood,prop,motion,line:lang==="da"?da:en};
+}
