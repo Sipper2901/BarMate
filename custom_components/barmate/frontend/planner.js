@@ -8,6 +8,10 @@ export function batch(cat,items,orders) {
   for(const [recipe,count] of orders) {
     if(!recipe) { partial=true; continue; }
     const result=plan(cat,stock,recipe,count);
+    if(recipe.tags?.includes("zero")&&(result.swaps.length||result.used.some(use=>{
+      const i=stock.find(x=>x.id===use.id);
+      return (i.abv??cat.kinds[i.kind].abv??0)>0;
+    })))partial=true;
     if(!result.ok) partial=true;
     for(const use of result.used) {
       const item=stock.find(x=>x.id===use.id);
@@ -87,4 +91,30 @@ export function openPlanner(app) {
       t("Hele festen · ","Whole party · ")+app.nf(total,2)+" kr.",
       partial?t("Ufuldstændig pris · mangler varer eller priser","Partial cost · missing stock or prices"): +budget.value ? t("Tilbage · ","Remaining · ")+app.nf(budget.value-total,2)+" kr.":""].filter(Boolean).join("\n");
   });
+
+  const party=section(t("Fest efter gæster","Party by guests"),"party");
+  const adults=input(party,t("Voksne","Adults"),0,"number");
+  const kids=input(party,t("Under 18 eller ukendt alder","Under 18 or age unknown"),0,"number");
+  const per=input(party,t("Glas pr. gæst","Glasses per guest"),1,"number");
+  for(const field of [adults,kids,per]){field.step="1";field.max="100";}
+  per.min="1";
+  const preference=select(party,t("Voksnes valg","Adults' preference"),tags.map(x=>app.t("t_"+x)));
+  preference.selectedIndex=3;
+  const limit=input(party,t("Budget (kr.)","Budget (kr.)"),0,"number");
+  live(party,()=>{
+    const a=+adults.value*per.value,k=+kids.value*per.value;
+    if(!a&&!k)return t("Vælg antal gæster.","Enter guest count.");
+    const tag=tags[preference.selectedIndex];
+    const safe=r=>r.tags.includes("zero")&&r.ing.every(([id])=>app.cat.kinds[id]&&!app.cat.kinds[id].abv);
+    const matches=(n,key)=>n?guestChoices(app.cat,app.items,key==="zero"?recipes.filter(safe):recipes,key,n).map(x=>x.r):[null];
+    const options=[];
+    for(const mock of matches(k,"zero"))for(const drink of matches(a,tag)){
+      const picks=[[mock,k],[drink,a]].filter(([r])=>r);
+      const result=batch(app.cat,app.items,picks);
+      if(!result.partial && (!+limit.value || result.total<=+limit.value))options.push({...result,picks});
+    }
+    const best=options.sort((x,y)=>x.total-y.total)[0];
+    return best?best.picks.map(([r,n])=>n+" × "+app.rn(r)).join(" · ")+" · "+app.nf(best.total,2)+" kr.":t("Intet sikkert forslag. Tjek lager, smag, priser og budget.","No verified match. Check stock, taste, prices and budget.");
+  });
+  node(party,"small",t("Kun alkoholfrie forslag til børn. Tjek etiketter og allergener. Beregnet uden køen.","Alcohol-free choices for children only. Check labels and allergens. Excludes queued orders."));
 }

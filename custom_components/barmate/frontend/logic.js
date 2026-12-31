@@ -385,3 +385,43 @@ export function basketIdeas(cat, items, recipes) {
   const ids = options.filter(({ r }) => plan(cat, stock, r).ok).map(({ r }) => r.id);
   return ids.length >= 2 ? { kinds: best, ids } : null;
 }
+// The tasting score stays independent of the theatrical reaction.
+export function performanceFor(mix,score,how={}) {
+  const has=(...keys)=>mix.some(([k,n])=>n>0 && keys.includes(k));
+  const n=key=>mix.find(([k])=>k===key)?.[1]||0;
+  if(score.mood==="puzzled")return "empty";
+  if(score.mood==="sick")return "sick";
+  if(score.mood==="splash")return "splash";
+  if(has("chili","hot_sauce"))return "dragon";
+  if(score.mood==="love")return "jackpot";
+  if(n("ice")>=3 || has("ice")&&has("mint","mint_syrup"))return "freeze";
+  if(n("salt")>=2)return "salt";
+  if(score.mood==="dizzy")return "orbit";
+  if(has("peated_whisky","mezcal"))return "smoke";
+  if(score.mood==="fire")return "fire";
+  if(how.shake>=8)return "spin";
+  if(has("coffee","coffee_liqueur","espresso_mix"))return "coffee";
+  if(has("energy"))return "bolt";
+  if(has("egg","egg_liqueur"))return "egg";
+  if(has("ginger","ginger_beer","ginger_syrup","ginger_ale"))return "ginger";
+  if(has("blue_curacao","blue_syrup"))return "ocean";
+  if(has("cinnamon","nutmeg","star_anise","spice_syrup","mulled_wine"))return "sneeze";
+  if(has("chocolate","cocoa_drink","cacao_liqueur"))return "choco";
+  if(has("mint","mint_syrup","mint_liqueur"))return "mint";
+  if(has("basil","rosemary","thyme"))return "garden";
+  if(has("banana_liqueur"))return "banana";
+  if(has("olive","tomato_juice","vegetable_juice","bloody_mix"))return "soup";
+  if(has("honey","honey_liqueur"))return "bee";
+  if(has("coconut_cream","pineapple_juice","coconut_water","mango_juice","passion_juice"))return "island";
+  if(has("strawberry","raspberry","cherry","berry_juice","raspberry_syrup"))return "blush";
+  if(has("cucumber"))return "spa";
+  if(has("cream","milk"))return "foam";
+  if(has("champagne","prosecco","sparkling","cava"))return "pop";
+  if(has("cola","soda","lemonade","orange_soda"))return "burp";
+  if(score.say==="bitter")return "bitter";
+  if(score.mood==="sour")return "tears";
+  if(score.mood==="sweet")return "candy";
+  if(score.mood==="bored")return "snooze";
+  if(how.stir)return "twirl";
+  return score.stars>=4?"applause":"happy";
+}
