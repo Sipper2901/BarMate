@@ -1,4 +1,5 @@
 import { panel } from "./planner-ui.js";
+import { amountText } from "./steps.js";
 import { plan, tickets } from "./logic.js";
 
 export function batch(cat,items,orders) {
@@ -40,7 +41,10 @@ export function openPlanner(app) {
     const {total,partial}=batch(app.cat,app.items,all);
     const score=x=>x.tags.filter(g=>r.tags.includes(g)).length;
     const alt=recipes.filter(x=>x!==r && x.tags.includes("zero")).sort((a,b)=>score(b)-score(a))[0];
-    const lines=r.ing.map(([key,amount])=>app.kind(key)+" · "+app.mixAmount([key,amount*n]));
+    const lines=n ? r.ing.map(ing=>{
+      const name=ing[0]==="water" ? app.t("hot_water") : app.kind(ing[0]);
+      return name+" · "+amountText(app.t,app.cat,ing,n);
+    }) : [];
     return [r.tags.map(g=>app.t("t_"+g)).join(" · "),alt && t("Alkoholfrit bud · ","Alcohol-free option · ")+app.rn(alt),...lines,
       t("Hele festen · ","Whole party · ")+app.nf(total,2)+" kr.",
       partial?t("Ufuldstændig pris · mangler varer eller priser","Partial cost · missing stock or prices"): +budget.value ? t("Tilbage · ","Remaining · ")+app.nf(budget.value-total,2)+" kr.":""].filter(Boolean).join("\n");
