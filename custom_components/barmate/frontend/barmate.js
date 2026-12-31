@@ -1,3 +1,4 @@
+import { openPlanner } from "./planner.js";
 // BarMates skærm: panelet i sidemenuen og kortet til dashboards.
 import * as L from "./logic.js";
 import * as A from "./art.js";
@@ -140,7 +141,7 @@ class BarMatePanel extends Base {
     if (this.u.offersDay !== L.today()) this.u.offers = undefined; // en tablet kan stå åben i ugevis
     const { t, u } = this, keep = [...this.shadowRoot.querySelectorAll("[data-keep]")].map((e) => [e.dataset.keep, e.scrollLeft, e.scrollTop]), active = this.shadowRoot.activeElement, focus = active?.id && this.main.contains(active) ? [active.id, active.selectionStart] : null, top = this.main.scrollTop;
     u.sel = u.sel.filter((id) => this.items.some((i) => i.id === id && i.left > 0));
-    this.$("header").innerHTML = `${this._hass ? `<button class="round menu" data-a="menu" aria-label="Menu">${icon("menu")}</button>` : ""}<button class="sign" data-a="sign" title="${t("bar_name")}"><span>${esc(this.s.bar.settings.name)}</span></button><button class="lamp${this.s.open ? " on" : ""}" data-a="open" aria-pressed="${this.s.open}"><i></i><span>${t(this.s.open ? "is_open" : "is_closed")}</span></button>${this._hass ? `<button class="round" data-a="hub" aria-label="${esc(hubTitle(this._hass))}" title="${esc(hubTitle(this._hass))}">✨</button>` : ""}<button class="round" data-a="settings" aria-label="${t("settings")}">${icon("gear")}</button>`;
+    this.$("header").innerHTML = `${this._hass ? `<button class="round menu" data-a="menu" aria-label="Menu">${icon("menu")}</button>` : ""}<button class="sign" data-a="sign" title="${t("bar_name")}"><span>${esc(this.s.bar.settings.name)}</span></button><button class="lamp${this.s.open ? " on" : ""}" data-a="open" aria-pressed="${this.s.open}"><i></i><span>${t(this.s.open ? "is_open" : "is_closed")}</span></button>${this._hass ? `<button class="round" data-a="planner" aria-label="${this.lng === "da" ? "Festplan" : "Party plan"}">🧮</button><button class="round" data-a="hub" aria-label="${esc(hubTitle(this._hass))}" title="${esc(hubTitle(this._hass))}">✨</button>` : ""}<button class="round" data-a="settings" aria-label="${t("settings")}">${icon("gear")}</button>`;
     this.decorate(); this.$(".app").classList.toggle("onboard", u.view === "board");
     this.$("nav").innerHTML = VIEWS.map((v) => `<button data-a="go" data-v="${v}" ${u.view === v ? 'aria-current="page"' : ""}>${icon(VIEW_ICON[v])}<span>${t(v)}</span>${v === "wishes" && this.s.bar.wishes.length ? `<b>${this.s.bar.wishes.length}</b>` : ""}</button>`).join("");
     this.main.className = `v-${u.view}`; this.main.innerHTML = this[u.view]();
@@ -659,6 +660,7 @@ class BarMatePanel extends Base {
       case "menu": return this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true }));
       case "go": if (v === "board" || u.view === "board") this.boardMode(v === "board"); u.view = v; this.main.scrollTop = 0; return this.render();
       case "open": return this.send("open", { open: !this.s.open });
+      case "planner": return openPlanner(this);
       case "hub": return openHub(this._hass);
       case "looks": this.closeSheet(); return openLook(this._hass, "barmate", { accent: "#ff8a1f", base: true, tones: ["", "dark", "black"] });
       case "settings": await this.send("refresh"); return this.open({ type: "settings" });
