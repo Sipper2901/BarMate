@@ -25,21 +25,33 @@ export function guestChoices(cat,items,recipes,tag,count) {
     .sort((a,b)=>a.stock.swaps.length-b.stock.swaps.length).slice(0,3);
 }
 
+export function example(da) {
+  const t=(dk,en)=>da?dk:en;
+  const h={states:{},user:{id:"example"},config:{time_zone:"UTC"}};
+  const lang=da?"da":"en";
+
+  const drink={name:t("Solglimt","Sunbeam"),tags:["fresh","zero"],ing:[["juice",10]]};
+  const tags={t_fresh:t("Frisk","Fresh"),t_sweet:t("Sød","Sweet"),t_sour:t("Syrlig","Sour"),t_zero:t("Alkoholfri","Alcohol-free")};
+  return {sample:true,_hass:h,lng:lang,t:Object.assign((key,v)=>tags[key]||v?.n+" cl",{lang}),rn:r=>r.name,nf:n=>n.toFixed(2),
+    kind:()=>t("Æblejuice","Apple juice"),s:{bar:{wishes:[]}},cat:{kinds:{juice:{u:"cl"}}},
+    items:[{id:"sample",kind:"juice",left:55,size:100,price:20}],recipes:[drink]};
+}
+
 export function openPlanner(app) {
-  const {t,section,node,input,select,live,advice}=panel(app._hass,app.lng==="da"?"Festplan":"Party plan",app.lng==="da");
+  const {t,section,node,input,select,live,advice}=panel(app._hass,app.lng==="da"?"Festplan":"Party plan",app.lng==="da", {app:"BarMate",sample:!!app.sample,start:["Tilføj flasker i baren. Vælg derefter smag og antal glas.","Add bottles in the bar, then pick a taste and number of servings."],help:["Prøv fire glas og se, om lageret rækker. En pil viser en mulig erstatning.","Try four servings and check stock. An arrow marks a possible substitute."],demo:danish=>openPlanner(example(danish))});
   const orders=tickets(app.s.bar.wishes);
-  const queue=section(t("Samlet kø","Order queue"));
+  const queue=section(t("Samlet kø","Order queue"),"queue");
   for(const k of orders) node(queue,"p",k.rows.length+" × "+(app.recipe(k.recipe)?app.rn(app.recipe(k.recipe)):k.rows[0].text));
   if(!orders.length) node(queue,"p",t("Ingen bestillinger.","No orders."));
-  const box=section(t("Kø + ekstra drinks","Queue + extra drinks"));
+  const box=section(t("Kø + ekstra drinks","Queue + extra drinks"),"box");
   const recipes=app.recipes;
-  if(!recipes.length) return;
+  if(!recipes.length) { node(box,"p",t("Tilføj en opskrift i baren.","Add a recipe in the bar.")); return; }
   const tags=["fresh","sweet","sour","zero"];
-  const profile=section(t("Smagsprofil til gæster","Guest taste profile"));
+  const profile=section(t("Smagsprofil til gæster","Guest taste profile"),"profile");
   const taste=select(profile,t("Foretrukken smag","Preferred taste"),tags.map(x=>app.t("t_"+x)));
   const glasses=input(profile,t("Antal glas af én drink","Servings of one drink"),2,"number");
   glasses.min="1"; glasses.max="100"; glasses.step="1";
-  const pref=app._hass.user?.id && "mate.taste."+app._hass.user.id;
+  const pref=!app.sample && app._hass.user?.id && "mate.taste."+app._hass.user.id;
   try {
     const index=tags.indexOf(pref && localStorage.getItem(pref));
     if(index>=0) taste.selectedIndex=index;
