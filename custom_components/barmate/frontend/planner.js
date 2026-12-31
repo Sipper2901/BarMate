@@ -19,8 +19,14 @@ export function batch(cat,items,orders) {
   return {total,partial};
 }
 
+export function guestChoices(cat,items,recipes,tag,count) {
+  return recipes.filter(r=>r.tags.includes(tag)).map(r=>({r,stock:plan(cat,items,r,count)}))
+    .filter(x=>x.stock.ok && (tag!=="zero" || !x.stock.swaps.length))
+    .sort((a,b)=>a.stock.swaps.length-b.stock.swaps.length).slice(0,3);
+}
+
 export function openPlanner(app) {
-  const {t,section,node,input,select,live}=panel(app._hass,app.lng==="da"?"Festplan":"Party plan",app.lng==="da");
+  const {t,section,node,input,select,live,advice}=panel(app._hass,app.lng==="da"?"Festplan":"Party plan",app.lng==="da");
   const orders=tickets(app.s.bar.wishes);
   const queue=section(t("Samlet kø","Order queue"));
   for(const k of orders) node(queue,"p",k.rows.length+" × "+(app.recipe(k.recipe)?app.rn(app.recipe(k.recipe)):k.rows[0].text));
@@ -28,6 +34,26 @@ export function openPlanner(app) {
   const box=section(t("Kø + ekstra drinks","Queue + extra drinks"));
   const recipes=app.recipes;
   if(!recipes.length) return;
+  const tags=["fresh","sweet","sour","zero"];
+  const profile=section(t("Smagsprofil til gæster","Guest taste profile"));
+  const taste=select(profile,t("Foretrukken smag","Preferred taste"),tags.map(x=>app.t("t_"+x)));
+  const glasses=input(profile,t("Antal glas af én drink","Servings of one drink"),2,"number");
+  glasses.min="1"; glasses.max="100"; glasses.step="1";
+  const pref=app._hass.user?.id && "mate.taste."+app._hass.user.id;
+  try {
+    const index=tags.indexOf(pref && localStorage.getItem(pref));
+    if(index>=0) taste.selectedIndex=index;
+  } catch { /* optional */ }
+  taste.onchange=()=>{try { if(pref) localStorage.setItem(pref,tags[taste.selectedIndex]); } catch { /* optional */ }};
+  live(profile,()=>guestChoices(app.cat,app.items,recipes,tags[taste.selectedIndex],+glasses.value).map(({r,stock})=>
+    [app.rn(r),...stock.swaps.map(([a,b])=>app.kind(a)+" → "+app.kind(b))].join(" · ")).join("\n")||t("Intet match på lager.","No match in stock."));
+  node(profile,"p",t("Smagen huskes lokalt. Hver mulighed beregnes separat før køen. Tjek alkohol og allergener.","Taste saved locally. Each choice uses stock before the queue separately. Verify alcohol and allergens."));
+  const popular=[...orders].sort((a,b)=>b.rows.length-a.rows.length)[0];
+  const zero=guestChoices(app.cat,app.items,recipes,"zero",1)[0];
+  advice("bar",[
+    popular && ["popular",app.recipe(popular.recipe)?app.rn(app.recipe(popular.recipe)):popular.rows[0].text,t("Flest glas i køen · ","Most servings queued · ")+popular.rows.length],
+    zero && ["zero",app.rn(zero.r),t("Alkoholfri opskrift med lager til ét glas. Tjek etiketter.","Alcohol-free recipe with stock for one. Verify labels.")],
+  ],t("Tilføj lager eller bestillinger.","Add stock or orders."));
   const choice=select(box,t("Drink","Drink"),recipes.map(app.rn));
   const servings=input(box,t("Ekstra glas","Extra servings"),1,"number");
   servings.step="1";

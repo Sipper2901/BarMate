@@ -8,3 +8,9 @@ assert.deepEqual(mod.batch(cat,items,[[r,2]]),{total:20,partial:false});
 assert.equal(mod.batch(cat,items,[[r,2],[r,1]]).partial,true);
 assert.equal(items[0].left,10);
 });
+
+test("BarMate · lokale forslag", () => {
+const cat={kinds:{juice:{u:"cl"}}}, items=[{kind:"juice",id:"x",left:10}], recipes=[{tags:["fresh"],ing:[["juice",5]]}];
+assert.equal(mod.guestChoices(cat,items,recipes,"fresh",2).length,1);
+assert.equal(mod.guestChoices(cat,items,recipes,"fresh",3).length,0);
+});
