@@ -231,3 +231,11 @@ Der er også sensorer for antal drinks, flasker, næsten tomme og værdi, og hæ
 - Opskrifterne ligger i [`catalog.json`](custom_components/barmate/frontend/catalog.json). Nye er velkomne.
 
 BarMate er for voksne. Antal genstande er et skøn og må aldrig bruges til at vurdere, om du kan køre bil.
+
+## Kom i gang med ✨
+
+Vælg **Kom i gang** for at prøve en fiktiv dag og vælge begynder- eller ekspertvisning i fællesmenuen. Brug **Tilpas** for at ændre valget.
+
+**Samspil** samler dagens aftaler, vigtige beskeder og dine forfaldne PostMate-opgaver. Tilknyt din bruger til en person for at få egne opgaver med. Se drikke til madplanen, eller vælg gæstemenuen. Indtast varighed, kWh og frist for at få et prisforslag fra WattMate til madlavning eller print. Intet starter automatisk. Navnematch mellem reservedele og printmodeller skal kontrolleres manuelt. FixMate-opgaver kan ses i RoomMate, når rummet har det tilknyttede område. Opdatér de tilsluttede apps for at få alle forslag.
+
+**Mine data** kan kopiere visning, portionsmålinger, modeller, arbejdsliste, lager og projekter mellem enheder. Sammenlign kopierne, gem den valgte liste på din konto, og hent den på en anden enhed i samme installation. Åbn listen igen. Overførslen er manuel og erstatter hele den valgte kopi.
